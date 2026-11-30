@@ -15,6 +15,8 @@ import { describe, test, expect, mock, beforeEach } from "bun:test";
 // short-circuits to next() when apiKeyId/tenantId are unset).
 
 let capturedQuery = "";
+// The values the last sql call was given, in order (its bind parameters).
+let capturedValues: unknown[] = [];
 let queryRows: unknown[] = [];
 // When set, each sql call consumes the next entry instead of queryRows —
 // needed for flows that issue multiple, differently-shaped queries
@@ -22,8 +24,9 @@ let queryRows: unknown[] = [];
 let queryQueue: unknown[][] = [];
 
 mock.module("../db.ts", () => ({
-  sql: (strings: TemplateStringsArray, ..._values: unknown[]) => {
+  sql: (strings: TemplateStringsArray, ...values: unknown[]) => {
     capturedQuery = strings.join("");
+    capturedValues = values;
     return Promise.resolve(queryQueue.length > 0 ? queryQueue.shift() : queryRows);
   },
 }));
@@ -67,6 +70,7 @@ const RISK_ROW = {
 
 beforeEach(() => {
   capturedQuery = "";
+  capturedValues = [];
   queryRows = [];
   queryQueue = [];
 });
@@ -176,6 +180,79 @@ describe("GET /risk/:id — 404 reason codes (issue #1002)", () => {
     const res = await product.request(`/risk/${ADDRESS}`);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual(RISK_ROW);
+  });
+});
+
+// Issue Laixer/FunderMapsStudio#31: next to the building's restorationCosts,
+// the costs for the ONE home the request named. The share and its rule live in
+// the database view data.residence_cost_share; what this service owns, and
+// what is pinned here, is (1) that both products that carry restorationCosts
+// read the view for the row's own building, (2) that the home is the address
+// the request named and nothing else, so a request by pand id asks for no
+// home, and (3) that the value is passed on as the database gave it.
+describe("restorationCostsResidence: the repair costs for the one home asked for", () => {
+  const ADDRESS = "NL.IMBAG.NUMMERAANDUIDING.0599200000654061";
+
+  for (const route of ["analysis", "risk"] as const) {
+    test(`${route} selects the field from the share view, for the row's own building`, async () => {
+      queryRows = [RISK_ROW];
+      await product.request(`/${route}/${BAG}`);
+      expect(capturedQuery).toContain('AS "restorationCostsResidence"');
+      expect(capturedQuery).toContain("round(m.restoration_costs * s.share)::integer");
+      expect(capturedQuery).toContain("FROM data.residence_cost_share s");
+      expect(capturedQuery).toContain("s.building_id = m.building_id");
+      expect(capturedQuery).toContain("FROM data.model_risk_static m");
+      // the building's own figure is still there, untouched
+      expect(capturedQuery).toContain('restoration_costs     AS "restorationCosts"');
+    });
+
+    test(`${route} asked with an address: that address is the home`, async () => {
+      queryQueue = [[{ building_id: BAG }], [RISK_ROW]];
+      await product.request(`/${route}/${ADDRESS}`);
+      expect(capturedValues).toEqual([ADDRESS, BAG]);
+    });
+
+    test(`${route} asked with a pand id: no home is named`, async () => {
+      queryRows = [RISK_ROW];
+      await product.request(`/${route}/${BAG}`);
+      expect(capturedValues).toEqual([null, BAG]);
+    });
+  }
+
+  test("a bare 16-digit address is the same home as its full BAG id", async () => {
+    queryQueue = [[{ building_id: BAG }], [RISK_ROW]];
+    await product.request(`/risk/0599200000654061`);
+    expect(capturedValues).toEqual([ADDRESS, BAG]);
+  });
+
+  test("a bare 15-digit address gets its leading zero back", async () => {
+    queryQueue = [[{ building_id: BAG }], [RISK_ROW]];
+    await product.request(`/risk/599200000654061`);
+    expect(capturedValues).toEqual([ADDRESS, BAG]);
+  });
+
+  test("an address written in lower case and with a space is the same home", async () => {
+    queryQueue = [[{ building_id: BAG }], [RISK_ROW]];
+    await product.request(`/risk/${encodeURIComponent("nl.imbag.nummeraanduiding. 0599200000654061")}`);
+    expect(capturedValues).toEqual([ADDRESS, BAG]);
+  });
+
+  test("the value comes back as the database gave it, null included", async () => {
+    queryQueue = [[{ building_id: BAG }], [{ ...RISK_ROW, restorationCostsResidence: 31667 }]];
+    let res = await product.request(`/risk/${ADDRESS}`);
+    expect(((await res.json()) as Record<string, unknown>).restorationCostsResidence).toBe(31667);
+    queryRows = [{ ...RISK_ROW, restorationCostsResidence: null }];
+    res = await product.request(`/risk/${BAG}`);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body.restorationCostsResidence).toBeNull();
+    expect(body.restorationCosts).toBe(95000);
+  });
+
+  test("light does not read the share view: it reports one verdict and no costs", async () => {
+    queryRows = [{ drystandRisk: "c", drystandRiskReliability: "established" }];
+    await product.request(`/light/${BAG}`);
+    expect(capturedQuery).not.toContain("residence_cost_share");
+    expect(capturedQuery).not.toContain("restorationCostsResidence");
   });
 });
 

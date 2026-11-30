@@ -77,11 +77,26 @@ function resolutionError(
   }
 }
 
+// "restorationCostsResidence" (issue Laixer/FunderMapsStudio#31): the repair
+// costs for the ONE home the request named, next to the building's
+// "restorationCosts". It is the building's costs times that home's share of the
+// floor area of all homes in the building (BAG gebruiksoppervlakte, whole m2),
+// rounded to whole euros. The share, and the rule for when there is none, live
+// in the database (data.residence_cost_share), not here:
+//   - a building with one home: the share is 1;
+//   - more homes: this home's area / the sum, only when every home in the
+//     building has a usable area and none of them also lies in another building;
+//   - otherwise no share, and the value is null.
+// A request by building id names no home: null as well.
+// The subquery is written out in both products that carry the field (analysis
+// and risk) rather than shared as a fragment: one request stays one statement.
+
 product.get("/analysis/:id", rateLimit("analysis3"), async (c) => {
   const id = c.req.param("id");
   const resolution = await resolveBuilding(id);
   if (!resolution.ok) return resolutionError(c, id, resolution.reason);
   const externalId = resolution.externalId;
+  const addressId = resolution.addressId ?? null;
 
   const rows = await sql`
     SELECT
@@ -100,6 +115,11 @@ product.get("/analysis/:id", rateLimit("analysis3"), async (c) => {
       foundation_type       AS "foundationType",
       foundation_type_reliability AS "foundationTypeReliability",
       restoration_costs     AS "restorationCosts",
+      (SELECT round(m.restoration_costs * s.share)::integer
+         FROM data.residence_cost_share s
+        WHERE s.address_id = ${addressId}
+          AND s.building_id = m.building_id
+        LIMIT 1)            AS "restorationCostsResidence",
       height,
       velocity,
       ground_water_level    AS "groundWaterLevel",
@@ -153,6 +173,7 @@ product.get("/risk/:id", rateLimit("risk3"), async (c) => {
   const resolution = await resolveBuilding(id);
   if (!resolution.ok) return resolutionError(c, id, resolution.reason);
   const externalId = resolution.externalId;
+  const addressId = resolution.addressId ?? null;
 
   const rows = await sql`
     SELECT
@@ -160,6 +181,11 @@ product.get("/risk/:id", rateLimit("risk3"), async (c) => {
       foundation_type       AS "foundationType",
       foundation_type_reliability AS "foundationTypeReliability",
       restoration_costs     AS "restorationCosts",
+      (SELECT round(m.restoration_costs * s.share)::integer
+         FROM data.residence_cost_share s
+        WHERE s.address_id = ${addressId}
+          AND s.building_id = m.building_id
+        LIMIT 1)            AS "restorationCostsResidence",
       inquiry_type          AS "inquiryType",
       drystand_risk         AS "drystandRisk",
       drystand_risk_reliability AS "drystandReliability",
@@ -169,7 +195,7 @@ product.get("/risk/:id", rateLimit("risk3"), async (c) => {
       dewatering_depth_risk_reliability AS "dewateringDepthReliability",
       unclassified_risk     AS "unclassifiedRisk",
       recovery_type         AS "recoveryType"
-    FROM data.model_risk_static
+    FROM data.model_risk_static m
     WHERE building_id = ${externalId}
     LIMIT 1
   `;
