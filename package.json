@@ -17,7 +17,7 @@
     "@hono/mcp": "^0.3.6",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "hono": "^4.13.23",
-    "postgres": "^4.1.1",
+    "postgres": "^4.2.0",
     "zod": "^4.6.7"
   }
 }
