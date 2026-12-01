@@ -50,7 +50,9 @@ export const PRODUCT_TOOLS: readonly ProductTool[] = [
     description:
       "Full foundation risk analysis for one building: foundation type, construction year, " +
       "drystand / bio-infection / dewatering-depth risks with reliability, restoration cost " +
-      "estimate, recovery type, subsidence velocity, address count. Billable (product `analysis3`).",
+      "estimate, recovery type, subsidence velocity, address count. Called with an address id " +
+      "(nummeraanduiding) it also gives `restorationCostsResidence`, the part of the costs for " +
+      "that one home. Billable (product `analysis3`).",
   },
   {
     name: "get_risk",
@@ -58,7 +60,8 @@ export const PRODUCT_TOOLS: readonly ProductTool[] = [
     path: "/v4/product/risk",
     description:
       "Subset of `get_analysis` aimed at valuation chains and dashboards: foundation type, the " +
-      "three risk classes with reliability, restoration costs, recovery type. Billable (`risk3`).",
+      "three risk classes with reliability, restoration costs (and, called with an address id, " +
+      "the part for that one home), recovery type. Billable (`risk3`).",
   },
   {
     name: "get_light",
@@ -162,7 +165,9 @@ export function buildMcpServer(dispatch: Dispatch): McpServer {
     {
       instructions:
         "FunderMaps: foundation (fundering) data for buildings in the Netherlands. Identify a " +
-        "building by BAG id; if you only have an address, call `find_building` first. Product " +
+        "building by BAG id; if you only have an address, call `find_building` first. A product " +
+        "tool takes the building id or the address id; the answer is about the building either " +
+        "way, except `restorationCostsResidence`, which needs the address id. Product " +
         "tools are billed per building per 24h, identical to the REST API — prefer `get_light` " +
         "for a single verdict and `get_analysis` when you need the underlying fields. " +
         "Risk letters run a (lowest) to e (highest). `reliability` tells you how the value was " +

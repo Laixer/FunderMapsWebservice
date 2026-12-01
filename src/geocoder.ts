@@ -45,8 +45,11 @@ export type BuildingResolutionFailure =
   | "address_not_found"
   | "not_a_building";
 
+// `addressId` is set when the request named an address (nummeraanduiding): the
+// BAG id of that address. It is what makes a per-home value possible; a request
+// by building id names no home and has none.
 export type BuildingResolution =
-  | { ok: true; externalId: string }
+  | { ok: true; externalId: string; addressId?: string }
   | { ok: false; reason: BuildingResolutionFailure };
 
 // geocoder.address.building_id stores geocoder.building.external_id, which
@@ -95,7 +98,7 @@ export async function resolveBuilding(input: string): Promise<BuildingResolution
       if (NON_BUILDING_PREFIX.test(buildingId)) {
         return { ok: false, reason: "not_a_building" };
       }
-      return { ok: true, externalId: buildingId };
+      return { ok: true, externalId: buildingId, addressId: externalAddressId };
     }
 
     default:

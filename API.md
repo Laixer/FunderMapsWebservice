@@ -38,13 +38,13 @@ Billing counts **billable events**: one event per (product, building) per 24 hou
 | `/v4/product/foundation-research/{id}` | Same as `analysis` |
 | `/v4/product/statistics/{id}` | Any of the above, plus CBS neighborhood (`BU03630000`) |
 
-Nummeraanduiding IDs are resolved to their pand before lookup. BAG address-to-building is many-to-one, so two nummeraanduidingen on the same pand return identical analysis and statistics — that's expected, the model is building-level.
+Nummeraanduiding IDs are resolved to their pand before lookup. BAG address-to-building is many-to-one, so two nummeraanduidingen on the same pand return identical analysis and statistics — that's expected, the model is building-level. The one field that follows the address is `restorationCostsResidence` in `analysis` and `risk`: the part of the building's repair costs that falls to the home at the address you asked with (see [§3](#repair-costs-for-one-home)).
 
 Unrecognized or unresolvable IDs return a `404` with a structured error body — see [Error responses](#5-error-responses).
 
 ### `/v4/product/risk` and `/v4/product/light`
 
-**`/v4/product/risk/{id}`** — a subset of `analysis` for valuation chains and dashboards. Returns: `buildingId`, `foundationType`, `foundationTypeReliability`, `restorationCosts`, `inquiryType`, `drystandRisk`, `drystandReliability`, `bioInfectionRisk`, `bioInfectionReliability`, `dewateringDepthRisk`, `dewateringDepthReliability`, `unclassifiedRisk`, `recoveryType`.
+**`/v4/product/risk/{id}`** — a subset of `analysis` for valuation chains and dashboards. Returns: `buildingId`, `foundationType`, `foundationTypeReliability`, `restorationCosts`, `restorationCostsResidence`, `inquiryType`, `drystandRisk`, `drystandReliability`, `bioInfectionRisk`, `bioInfectionReliability`, `dewateringDepthRisk`, `dewateringDepthReliability`, `unclassifiedRisk`, `recoveryType`.
 
 Field names and semantics are identical to the corresponding fields in `analysis` — note that the reliability fields are `drystandReliability`, `bioInfectionReliability` and `dewateringDepthReliability` (not `…RiskReliability`).
 
@@ -139,7 +139,8 @@ The complete field set of `GET /v4/product/analysis/{id}`. Nothing else is retur
 | `constructionYearReliability` | `reliability` | never | |
 | `foundationType` | `foundationType` | never | |
 | `foundationTypeReliability` | `reliability` | never | |
-| `restorationCosts` | number | 43% | Euro estimate for the whole building; divide by `addressCount` for a per-object figure |
+| `restorationCosts` | number | 43% | Euro estimate for the whole building |
+| `restorationCostsResidence` | integer | see below | Euro estimate for the one home (verblijfsobject) at the address you asked with: its share of `restorationCosts` by floor area. `null` when you asked with a pand id, when `restorationCosts` is `null`, or when the share cannot be determined. See [Repair costs for one home](#repair-costs-for-one-home) |
 | `height` | number | never | Metres |
 | `velocity` | number | 91% | Subsidence rate, mm/year; negative = sinking |
 | `groundWaterLevel` | number | 11% | |
@@ -158,7 +159,25 @@ The complete field set of `GET /v4/product/analysis/{id}`. Nothing else is retur
 | `dewateringDepthReliability` | `reliability` | never | |
 | `unclassifiedRisk` | `foundationRisk` | 99% | See §6 |
 | `recoveryType` | `recoveryType` | >99% | Set when the foundation has been restored |
-| `addressCount` | integer | never | Addresses (nummeraanduidingen) on this pand; divide `restorationCosts` by it for a per-object figure |
+| `addressCount` | integer | never | Addresses (nummeraanduidingen) on this pand. For the costs of one home read `restorationCostsResidence`, which splits by floor area; an even split over `addressCount` is only a rough stand-in where that field is `null` |
+
+### Repair costs for one home
+
+`restorationCosts` is an estimate for the whole building. `restorationCostsResidence` is the part of it for one home (BAG verblijfsobject), and it is only filled when the request names that home: ask with the home's **nummeraanduiding**, not with the pand id.
+
+`restorationCostsResidence = restorationCosts × floor area of the home / floor area of all homes in the building`
+
+- **Floor area** is the BAG's gebruiksoppervlakte of the verblijfsobject, in whole m², as registered in the BAG.
+- **Rounding:** the result is rounded to whole euros (half up). The values of all homes in a building can therefore add up to a few euros more or less than `restorationCosts`.
+- **A building with one home:** the home gets the full `restorationCosts`.
+- **`null`** when the split cannot be made soundly, rather than a guess:
+  - the request used a pand id (no home is named);
+  - `restorationCosts` itself is `null`;
+  - a home in the building has no usable floor area in the BAG (missing, the BAG's own placeholders 1 and 999999, or 100,000 m² and more);
+  - a home in the building also belongs to another pand in the BAG, so its one floor area cannot be divided between the two;
+  - the address is not the main address of a verblijfsobject (a side address, a mooring or a stand).
+
+About 99.5% of the buildings that hold a home have a share for each of their homes. The two risk products carry the field: `analysis` and `risk`.
 
 Note the asymmetry in the reliability field names: `constructionYearReliability` and `foundationTypeReliability` are named after their value field, while `drystandReliability`, `bioInfectionReliability` and `dewateringDepthReliability` are **not** `…RiskReliability`. This matches v3 exactly; it is a quirk we preserved deliberately rather than a v4 change.
 
