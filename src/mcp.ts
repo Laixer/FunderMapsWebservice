@@ -86,8 +86,8 @@ export const PRODUCT_TOOLS: readonly ProductTool[] = [
     path: "/v4/product/foundation-research",
     description:
       "Outcome of the most recent documented foundation research (funderingsonderzoek) for the " +
-      "building within the last 5 years, if any: type, damage cause, recovery advice, contractor, " +
-      "plus a 1-hour signed link to the source PDF (`resource`) when one is on file. Billable (`foundation_research4`).",
+      "building within the last 5 years, if any: type, damage cause, recovery advice, contractor. " +
+      "The outcome only: the research report itself is not part of it. Billable (`foundation_research4`).",
   },
   {
     name: "get_statistics",
