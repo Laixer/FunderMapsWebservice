@@ -303,7 +303,7 @@ The values below are the exact, complete label sets of the database enum types t
 | foundationRisk | `a`, `b`, `c`, `d`, `e` |
 | damageCause | `drainage`, `construction_flaw`, `drystand`, `overcharge`, `overcharge_negative_cling`, `negative_cling`, `bio_infection`, `fungus_infection`, `bio_fungus_infection`, `foundation_flaw`, `construction_heave`, `subsidence`, `vegetation`, `gas`, `vibrations`, `partial_foundation_recovery`, `japanese_knotweed`, `groundwater_level_reduction` |
 | inquiryType | `monitoring`, `note`, `quickscan`, `unknown`, `demolition_research`, `second_opinion`, `archive_research`, `architectural_research`, `foundation_advice`, `inspectionpit`, `foundation_research`, `additional_research`, `ground_water_level_research`, `soil_investigation`, `facade_scan` |
-| recoveryType | `table`, `beam_on_pile`, `pile_lowering`, `pile_in_wall`, `injection`, `unknown` |
+| recoveryType | `table`, `beam_on_pile`, `pile_lowering`, `pile_in_wall`, `injection`, `unknown`, `basement_box` |
 | facadeScanRisk | `a`, `b`, `c`, `d`, `e` |
 | settlementSpeed | `nil`, `small`, `mediocre`, `big`, `very_big` |
 | skewedParallelFacade | `nil`, `small`, `mediocre`, `big`, `very_big` |
@@ -333,7 +333,7 @@ The words FunderMaps itself uses for these values, in its reports, its mails and
 - **enforcementTerm**: `term05` 0-5 jaar · `term510` 5-10 jaar · `term1020` 10-20 jaar · `term5` 5 jaar · `term10` 10 jaar · `term15` 15 jaar · `term20` 20 jaar · `term25` 25 jaar · `term30` 30 jaar · `term40` 40 jaar
 - **damageCause**: `drainage` ontwatering · `construction_flaw` constructiefout · `drystand` droogstand · `overcharge` overbelasting · `overcharge_negative_cling` overbelasting door negatieve kleef · `negative_cling` negatieve kleef · `bio_infection` bacteriële aantasting · `fungus_infection` schimmelaantasting · `bio_fungus_infection` bacteriële aantasting en schimmelaantasting · `foundation_flaw` funderingsgebrek · `construction_heave` opbolling door de constructie · `subsidence` zetting · `vegetation` boomwortels / vegetatie · `gas` gaswinning · `vibrations` trillingen · `partial_foundation_recovery` gedeeltelijk funderingsherstel · `japanese_knotweed` Japanse duizendknoop · `groundwater_level_reduction` grondwaterstandverlaging
 - **inquiryType**: `foundation_research` funderingsonderzoek · `facade_scan` Verkennend Funderingsonderzoek (QuickScan addendum) · `quickscan` QuickScan (vervallen) · `archive_research` archiefonderzoek · `inspectionpit` inspectieput · `monitoring` monitoring · `ground_water_level_research` grondwateronderzoek · `soil_investigation` grondonderzoek · `architectural_research` bouwkundig onderzoek · `foundation_advice` funderingsadvies · `second_opinion` second opinion · `demolition_research` sloop- of nieuwbouwonderzoek · `additional_research` aanvullend onderzoek · `note` notitie · `unknown` onbekend
-- **recoveryType**: `table` tafelconstructie · `beam_on_pile` balk op paal · `pile_lowering` paalverlaging · `pile_in_wall` paal in wand · `injection` injectie · `unknown` onbekend
+- **recoveryType**: `table` tafelconstructie · `beam_on_pile` balk op paal · `pile_lowering` paalverlaging · `pile_in_wall` paal in wand · `injection` injectie · `unknown` onbekend · `basement_box` kelderbak
 - **settlementSpeed, skewedParallelFacade, skewedPerpendicularFacade**: `nil` nihil · `small` klein · `mediocre` middelmatig · `big` groot · `very_big` zeer groot
 - **facadeCrack**: `none` geen · `nil` geen · `small` licht · `mediocre` matig · `big` ernstig
 
@@ -426,6 +426,7 @@ The underlying values did **not** change — only their encoding. A building tha
 | `3` | `pile_in_wall` |
 | `4` | `injection` |
 | `5` | `unknown` |
+| (none) | `basement_box` |
 
 **`damageCause`** — note that **`7` is not used**; the v3 integer sequence has a gap there. Do not assume contiguous values.
 
