@@ -80,12 +80,15 @@ async function resolveKey(key: string): Promise<AuthResult | null> {
   // A key made on Mijn account (Studio #40) says which of its owner's organisations pays for it, in its metadata
   // ({"organizationId": "…"}, as JSON text, or JSON text inside a JSON string). Such a key counts only for that
   // organisation, and stops working when its owner leaves it, rather than quietly billing another. A key without one,
-  // like every key made before, resolves as it always did.
+  // like every key made before, resolves to its owner's oldest membership (the lower organisation id when two are
+  // equally old): the same answer on every request and on every instance. The platform API orders a user's
+  // organisations the same way after its own.
   const rows = await sql`
     (SELECT ak.id::text AS api_key_id, ak.user_id, ou.organization_id, 'legacy' AS source
      FROM application.auth_key ak
      JOIN auth.organization_user ou ON ou.user_id = ak.user_id
      WHERE ak.key_hash = ${keyHashHex}
+     ORDER BY ou.created_at, ou.organization_id
      LIMIT 1)
     UNION ALL
     (SELECT ak.id AS api_key_id, ak.reference_id AS user_id, ou.organization_id, 'ba' AS source
@@ -101,6 +104,7 @@ async function resolveKey(key: string): Promise<AuthResult | null> {
        AND ak.enabled IS NOT FALSE
        AND (ak.expires_at IS NULL OR ak.expires_at > now())
        AND (chosen.organization_id IS NULL OR ou.organization_id::text = chosen.organization_id)
+     ORDER BY ou.created_at, ou.organization_id
      LIMIT 1)
     LIMIT 1
   `;
