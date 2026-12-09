@@ -5,7 +5,7 @@
     "": {
       "name": "fundermapswebservice",
       "dependencies": {
-        "@hono/mcp": "^0.3.6",
+        "@hono/mcp": "^0.4.0",
         "@modelcontextprotocol/sdk": "^1.32.2",
         "hono": "^4.13.23",
         "postgres": "^4.2.0",
@@ -18,7 +18,7 @@
     },
   },
   "packages": {
-    "@hono/mcp": ["@hono/mcp@0.3.6", "", { "dependencies": { "pkce-challenge": "^5.0.0" }, "peerDependencies": { "@modelcontextprotocol/sdk": "^1.32.2", "hono": "*", "hono-rate-limiter": "^0.5.4", "zod": "^3.25.0 || ^4.0.0" } }, "sha512-HB8kL/HlM1KsF4jBOE+M+8Wp9i/scCRMxF+pyNZCPhehAEGemN7IAgpMX6wbEW2NkdjOiHQA4YPOfNSvTrRhXA=="],
+    "@hono/mcp": ["@hono/mcp@0.4.0", "", { "dependencies": { "pkce-challenge": "^5.0.0" }, "peerDependencies": { "@modelcontextprotocol/sdk": "^1.32.2", "hono": "*", "hono-rate-limiter": "^0.5.4", "zod": "^3.25.0 || ^4.0.0" } }, "sha512-wRpk4sCU04xpW1HM7Ln6bHfp8pQypfn0pwt2uxB9f2YykqHRJo+gnJfO1kc2XVfBkwiF/s2ReI3TKIGd9xwfqw=="],
 
     "@hono/node-server": ["@hono/node-server@2.1.6", "", { "peerDependencies": { "hono": "^4 || ^5.0.0-0" } }, "sha512-p/KH9MnfNcsm3sR6x4lNgm5j+QN4Et8srKredl9DZfXiyZ1UQ3aQ2YVpFLbqktYN5JI+DB+VZFKM2PqE5hLKjQ=="],
 

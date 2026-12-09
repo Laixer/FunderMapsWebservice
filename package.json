@@ -14,7 +14,7 @@
     "typescript": "^7.0.2"
   },
   "dependencies": {
-    "@hono/mcp": "^0.3.6",
+    "@hono/mcp": "^0.4.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "hono": "^4.13.23",
     "postgres": "^4.2.0",
