@@ -148,6 +148,7 @@ The complete field set of `GET /v4/product/analysis/{id}`. Nothing else is retur
 | `soil` | string | 10% | Free-text soil description, not an enum |
 | `surfaceArea` | number | never | m² |
 | `damageCause` | `damageCause` | >99% | Only set where a report recorded a cause |
+| `damageCauses` | array of `damageCause` | never | Every damage cause on record for the building, the main one first; `damageCause` is that first one. An empty array when there is none. Holds one cause at most today; more than one from the model version that records several |
 | `inquiryType` | `inquiryType` | 97% | Type of the report backing this building, where one exists |
 | `drystand` | number | 96% | |
 | `drystandRisk` | `foundationRisk` | 53% | |

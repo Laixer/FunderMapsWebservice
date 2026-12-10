@@ -127,6 +127,19 @@ product.get("/analysis/:id", rateLimit("analysis3"), async (c) => {
       soil,
       surface_area          AS "surfaceArea",
       damage_cause          AS "damageCause",
+      -- Every damage cause the model's record holds for the building, the main
+      -- one first; "damageCause" stays that main one. The list is the model's
+      -- own, never a join on a report's sample: the record's cause does not
+      -- have to come from the report a sample belongs to, so a join would be
+      -- a guess (Laixer/FunderMapsStudio#28). Today the record holds
+      -- one cause, so the list holds that one. to_jsonb(m) -> 'damage_cause_list'
+      -- is NULL while the record has no such column: the list is read from it
+      -- from the first model version that carries it, without a change here.
+      COALESCE(
+        NULLIF(NULLIF(to_jsonb(m) -> 'damage_cause_list', 'null'::jsonb), '[]'::jsonb),
+        CASE WHEN m.damage_cause IS NULL THEN '[]'::jsonb
+             ELSE jsonb_build_array(m.damage_cause) END
+      )                     AS "damageCauses",
       inquiry_type          AS "inquiryType",
       drystand,
       drystand_risk         AS "drystandRisk",
