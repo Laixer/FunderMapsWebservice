@@ -99,6 +99,8 @@ A managed-PG failover or maintenance makes the database (via DO's PgBouncer) unr
 
 After-response middleware inserts into `application.product_tracker` with 24-hour deduplication per (organization_id, product, building_id). Dedup is keyed on the resolved BAG id so that case/whitespace variants of the same identifier can't produce multiple billable rows in a 24h window. The `identifier` column preserves the raw client-supplied id for observability. Tracking failures are silently caught — never break the response.
 
+A statistics request by neighbourhood id (`BU*`) has no building to be tracked under. `src/neighborhood-usage.ts` records it in a table of its own, `application.product_tracker_neighborhood`: one row per (organization_id, product, neighborhood_id) per 24 hours, the same dedup rule. It is a separate count, kept for reporting: it does not feed `application.product_tracker`, and only this module names the table. The write is started once the handler has its answer and is not awaited; a failure is caught and logged once a minute at most, while the table does not exist (a release ahead of the database change) the write is skipped for a minute at a time, and with 16 writes still under way a new one is dropped.
+
 ### Key Database Tables/Views
 
 - `data.model_risk_static` — main analysis view. Keyed by `building_id` (BAG, e.g. `NL.IMBAG.PAND.*`). Since the area rekey (FunderMapsWorker#158) `neighborhood_id` holds the CBS `BU*` code: the rule is that the field called id holds the official code, and a second field is a temporary twin. The analysis response returns it unchanged as `neighborhoodId`; `neighborhoodCode` is the twin (same value, still a primary-key lookup of `external_id` on `geocoder.neighborhood`) and goes in the next API version. Before `external_id` is dropped from the area tables, `neighborhoodCode` must become the row's own `neighborhood_id` and `resolveNeighborhood` must look up `id`.
@@ -106,6 +108,7 @@ After-response middleware inserts into `application.product_tracker` with 24-hou
 - `application.auth_key` — legacy API keys (SHA-256 hex hash of plaintext; `key_hash` + `user_id`; `last_used` bumped fire-and-forget on cache miss)
 - `auth.apikey` — Better Auth plugin API keys (SHA-256 base64url-no-padding hash; `key` + `reference_id` (=user_id); `last_request` + `request_count` bumped on cache miss)
 - `application.product_tracker` — usage tracking. `building_id` stores the resolved BAG id (typed `geocoder.geocoder_id`, FK to `geocoder.building.external_id`); `identifier` preserves the raw client-supplied id.
+- `application.product_tracker_neighborhood` — the usage record for requests by neighbourhood id. `neighborhood_id` is the CBS code as text (no FK: CBS replaces neighbourhoods); `identifier` preserves the raw client-supplied id. This service may INSERT and SELECT.
 - `geocoder.building` — keyed by `external_id`, the BAG pand id; the table has no `id` column
 - `geocoder.neighborhood/district/municipality/state` — `id` is the CBS code (`BU*`, `WK*`, `GM*`, `PV*`) since the area rekey; `external_id` holds the same value (a twin, to be dropped later) and `legacy_id` the id of before
 
@@ -135,6 +138,7 @@ src/
 ├── risk.ts         # Pure overallRisk computation for /v4/product/light
 ├── health.ts       # Readiness probe for /v4/health: cached, timeout-bounded SELECT 1
 ├── tracker.ts      # After-response product tracking middleware
+├── neighborhood-usage.ts  # Usage record for requests by neighbourhood id (own table; not awaited, never fails a response)
 ├── version.ts      # Delivery stamp on /v4/product/*: modelVersion + calculatedAt (body on 200 objects) + X-FunderMaps-Version header; 60 s cache, fail-soft (#47)
 ├── mcp.ts          # POST /v4/mcp — MCP server; tools dispatch in-process to the product routes
 └── routes/
