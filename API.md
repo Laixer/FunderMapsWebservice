@@ -22,6 +22,7 @@ The previous version, `/api/v3`, was switched off on 2026-08-29 and now returns 
 | `GET /v4/product/foundation-research/{id}` | Outcome of the most recent foundation research, if under 5 years old | `foundation_research4` |
 | `GET /v4/product/statistics/{id}` | Aggregates for the neighborhood of a building or a CBS neighborhood — [shape](#4-statistics-response) | `statistics3` |
 | `GET /v4/usage` | Your organization's billed-event counts (last 30 days per day, this year per month, all-time total) | free |
+| `DELETE /v4/watch/{id}` | Ends the change notices for one address before its watch period is over — [details](#9-change-notices) | free |
 | `GET /v4/health` | Availability probe, unauthenticated — [details](#7-health-check) | free |
 | `POST /v4/mcp` | The same products as an MCP server for AI agents — [details](#mcp-endpoint-for-ai-agents) | per tool |
 
@@ -219,11 +220,14 @@ Every non-200 response has a consistent JSON body:
 | 404 | `no_data_available` | The building is known, but no foundation data is available for it | Request a QuickScan to have the building assessed |
 | 404 | `neighborhood_not_found` | Statistics only: the CBS neighborhood code is not known | Verify the `BU*` code |
 | 404 | `route_not_found` | Unknown endpoint path | Check the request path |
+| 404 | `watch_not_found` | `DELETE /v4/watch/{id}` only: your organization has no watch on this identifier and no request of it that would open one (§9) | None — nothing is being watched for this identifier. Check the identifier if you expected a watch |
 | 429 | `rate_limit_exceeded` | Your per-product usage limit was reached; see the `Retry-After` and `X-RateLimit-*` headers | Retry after the indicated time |
 | 500 | `internal_server_error` | Unexpected server error | Retry later; contact support if it persists |
 | 503 | `service_unavailable` | The webservice is temporarily unable to serve requests, for example during maintenance. Product and usage requests carry a `Retry-After` header; the health check (§7) reports the same state with this code | Retry after the number of seconds in `Retry-After` |
 
 The four 404 "no result" codes are designed so automated integrations (e.g. the NWWI valuation chain) can choose the correct follow-up action from `code` alone: a corrected resubmission (`identifier_invalid`, `address_not_found`), a QuickScan request (`no_data_available`), or no action (`building_not_found`, `not_a_building`).
+
+`DELETE /v4/watch/{id}` has one more: `503` with code `watch_unavailable` means closing a watch is not available on the service at that moment and nothing was changed. Retry later; contact us if it persists.
 
 New codes may be added over time; treat any unlisted `code` on an error status generically based on the HTTP status.
 
@@ -291,6 +295,97 @@ Every product response says which model produced it and when that model run fini
 - For the research endpoints (`facade_scan`, `foundation-research`) the stamp marks the data publication; the research itself carries its own `documentDate`.
 - The stamp is never a reason for an error. If it cannot be determined, the response is served without it: treat the fields as optional.
 - The stamp is part of the response, not a separate product: it is not billed.
+
+## 9. Change notices
+
+An organization can have FunderMaps tell it when the foundation risk of an address it requested changes. For every such address a **watch** runs for six months; when something changes, a short **notice** is posted to an HTTPS address of your own (a webhook). The notice only says that something changed and what kind of change it is. To get the new answer, request the product again.
+
+Notices are set up per organization, together with FunderMaps: the address to post to, a user name and a password. Without that set-up nothing is watched and nothing is sent.
+
+### What is watched, and for how long
+
+- A watch opens with a billed request for one of the products named in your set-up (for example `analysis`). It is kept per organization and per identifier, as you sent it.
+- It runs for **six months** from that request (the period is part of your set-up). Requesting the same address again during those months does not extend it. A billed request after its end opens a new watch.
+- A request is billed, and so recorded, once per product and building per 24 hours (§1). A second address in the same building, requested within those 24 hours, therefore opens no watch of its own.
+- Only requests made after your notices were set up open a watch.
+
+### When a notice is sent
+
+The model is recalculated once a day, in the evening (Amsterdam time). After each run the new answers are compared with those of the day before. A watched address gets a notice when:
+
+- **the risk class changed**: the overall class of its building, the `overallRisk` of `/v4/product/light` (§1), `a` to `e`; or
+- **the research changed** while the class stayed the same: the model now rests on another research report, another kind of research, or another recorded repair. This kind can be switched off for your organization.
+
+There is one notice per watched address per change, and only for a change recorded after your request and before the end of the watch. No report content is ever sent.
+
+### The notice
+
+A `POST` to your address with `Content-Type: application/json` and `User-Agent: FunderMaps-Notices/1`:
+
+```json
+{
+  "event_id": "0b0f3c2e-6f0a-4a3e-9d55-2f6f1f0c9a11",
+  "occurred_at": "2026-12-09T21:14:03Z",
+  "building_id": "0599100000369041",
+  "address_id": "0599200000123456",
+  "changes": [
+    { "type": "risk_class", "previous": "c", "current": "e" },
+    { "type": "new_research" }
+  ]
+}
+```
+
+| Field | Meaning |
+|-------|---------|
+| `event_id` | The id of this notice (a UUID). **The same on every retry**: use it to recognize a notice you already received |
+| `occurred_at` | When the change was recorded (ISO 8601, UTC) |
+| `building_id` | The BAG pand id of the building, 16 digits, without the `NL.IMBAG.PAND.` prefix |
+| `address_id` | The BAG nummeraanduiding you requested with, 16 digits. Present when you requested with the 16-digit address id; left out otherwise (for example a request by building id) |
+| `changes` | One or two entries. `{ "type": "risk_class", "previous", "current" }`: the overall class before and now, `a` to `e`, or `null` when the building had or has none (it entered or left the model). `{ "type": "new_research" }`: the research behind the assessment changed. A class change that comes with other research carries both |
+
+New fields may be added over time; ignore fields you do not know.
+
+### Authentication and security
+
+- Notices go to an `https://` address only.
+- Every notice carries HTTP Basic authentication (`Authorization: Basic …`) with the user name and password of your set-up. The password is kept in a secret store on our side, apart from the database and the code.
+- A redirect is not followed: the notice, and with it the password, goes to the address of your set-up and nowhere else. Answer on that address itself.
+- Notices are sent from one fixed IP address. Ask us for it if you only let in known senders.
+- A notice holds two BAG ids, a moment and risk classes: no report content, no personal data.
+- You can ask us for a test notice: a copy of a recent notice of your own organization under a new `event_id`, sent once to the address of your set-up.
+
+### Receiving a notice
+
+- **Any `2xx` answer means received.** The body of your answer is not read. Answer within 10 seconds; no answer in that time counts as a failed try.
+- Any other answer, or none, is tried again with the same body and the same `event_id`: 30 minutes, 2 hours, 6 hours, 12 hours, 24 hours and 48 hours after the try before it. That is **seven tries in about four days**; after the seventh the notice is given up. Delivery runs every half hour, so a retry can come up to half an hour later than these intervals.
+- The answers `400`, `409`, `413`, `415` and `422` say that you refuse this notice as it is. It is not tried again.
+- Notices of one address arrive in the order of the changes. While a notice of yours fails, the ones after it wait behind it.
+- If your `2xx` did not reach us, the same notice comes again: keep the `event_id`s you have handled and ignore a repeat.
+- A notice that still waits when its watch ends or is closed is not sent any more.
+
+### Closing a watch early
+
+When you are done with an address before the six months are over, close its watch:
+
+```bash
+curl -X DELETE -H "Authorization: Bearer fmsk.your_api_key" https://ws.fundermaps.com/v4/watch/0599200000123456
+```
+
+`{id}` is the identifier you requested with, an address or a building: written the way you requested it, or in one of the standard forms of §1 (16 digits, 15 digits, or with the `NL.IMBAG.…` prefix). One call per identifier. The call is **not billed** and does not count towards a usage limit.
+
+| HTTP status | Body | Meaning |
+|-------------|------|---------|
+| 200 | `{ "id": "…", "status": "closed", "closedAt": "…", "endsAt": "…" }` | The watch is closed since `closedAt`. `endsAt` is when it would have ended by itself |
+| 200 | `{ "id": "…", "status": "ended", "closedAt": null, "endsAt": "…" }` | The six months were over already (`endsAt`). Nothing was changed, and no notices are sent for it |
+| 404 | `{ "code": "watch_not_found", … }` | Your organization has no watch on this identifier and no request of it that would open one. Nothing was changed |
+| 404 | `{ "code": "identifier_invalid", … }` | The `{id}` is not a building or address identifier |
+| 503 | `{ "code": "watch_unavailable", … }` | Closing is not available at this moment. Nothing was changed; retry later |
+
+- **Closing twice is fine.** The second call changes nothing and gives the same answer, with the `closedAt` of the first.
+- It works from the moment of your request, also on the same day: the address is then not watched at all.
+- After the close, a change makes no notice, and a notice that still waited for delivery is not sent. Notices you already received stay as they are.
+- A watch belongs to the identifier it was requested with. If you requested several addresses in one building, close each of them.
+- **Requesting the address again opens a new watch** of six months, exactly as after the end of a watch. That takes a billed request: one at least 24 hours after your last billed request of that building (§1).
 
 ## Enum reference
 

@@ -9,6 +9,7 @@ import { authMiddleware } from "./auth.ts";
 import { trackerMiddleware } from "./tracker.ts";
 import productRoutes from "./routes/product.ts";
 import usageRoutes from "./routes/usage.ts";
+import watchRoutes from "./routes/watch.ts";
 import { healthRoutes } from "./routes/health.ts";
 import { databaseReady } from "./health.ts";
 import { mcpHandler } from "./mcp.ts";
@@ -110,6 +111,12 @@ app.route("/v4/product", productRoutes);
 
 app.use("/v4/usage/*", authMiddleware);
 app.route("/v4/usage", usageRoutes);
+
+// Closing a watch (change notices, API.md §9). Authenticated like every other
+// route, but NOT behind trackerMiddleware: it is no product, so it leaves no
+// usage row and is never billed.
+app.use("/v4/watch/*", authMiddleware);
+app.route("/v4/watch", watchRoutes);
 
 // MCP endpoint (Streamable HTTP, stateless). Auth runs here so callers get the
 // same JSON 401 as every other route; billing/rate limits run inside the

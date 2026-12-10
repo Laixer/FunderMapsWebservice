@@ -29,6 +29,8 @@ export const ERROR_CODES = [
   "not_a_building", // 404 — id points at a ligplaats/standplaats (houseboat/mobile home)
   "no_data_available", // 404 — building exists, but no foundation data for it
   "neighborhood_not_found", // 404 — statistics: unknown CBS neighborhood code
+  "watch_not_found", // 404 — DELETE /v4/watch: the organization has no watch on this identifier
+  "watch_unavailable", // 503 — DELETE /v4/watch: the database is not set up for it yet (src/routes/watch.ts)
   "rate_limit_exceeded", // 429 — per-(key, product) billing-event limit hit
   "route_not_found", // 404 — unknown endpoint
   "internal_server_error", // 500 — unhandled exception
