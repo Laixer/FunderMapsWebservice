@@ -50,7 +50,7 @@ export const PRODUCT_TOOLS: readonly ProductTool[] = [
     description:
       "Full foundation risk analysis for one building: foundation type, construction year, " +
       "drystand / bio-infection / dewatering-depth risks with reliability, restoration cost " +
-      "estimate, recovery type, subsidence velocity, address count. Called with an address id " +
+      "estimate, recovery type, damage causes, subsidence velocity, address count. Called with an address id " +
       "(nummeraanduiding) it also gives `restorationCostsResidence`, the part of the costs for " +
       "that one home. Billable (product `analysis3`).",
   },
