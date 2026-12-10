@@ -9,6 +9,7 @@ import {
   resolveNeighborhood,
   type NeighborhoodResolutionFailure,
 } from "../geocoder.ts";
+import { recordNeighborhoodUsage } from "../neighborhood-usage.ts";
 import { rateLimit } from "../rate-limit.ts";
 import {
   computeOverallRisk,
@@ -603,6 +604,14 @@ product.get("/statistics/:id", rateLimit("statistics3"), async (c) => {
       tenantId: c.get("tenantId"),
       product: "statistics3",
       buildingId: building.externalId,
+      identifier: id,
+    });
+  } else {
+    // A neighbourhood id has no building to be recorded under: it goes in the
+    // usage record for neighbourhoods (src/neighborhood-usage.ts). Not awaited.
+    recordNeighborhoodUsage({
+      tenantId: c.get("tenantId"),
+      product: "statistics3",
       identifier: id,
     });
   }
