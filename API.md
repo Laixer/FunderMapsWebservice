@@ -56,12 +56,12 @@ Where `analysis` returns the **model-based** risk assessment, these two endpoint
 
 **`/v4/product/facade_scan/{id}`** — the most recent facade scan (QuickScan) for the building, provided its report is **less than 3 years old**. Returns: `buildingId`, `inquiryId`, `inquiryType` (`facade_scan`), `documentDate` (`YYYY-MM-DD`), `validUntil` (`documentDate` + 3 years), `facadeScanRisk` (`a`–`e`), `settlementSpeed`, `skewedParallelFacade`, `skewedPerpendicularFacade`, `facadeCrack`, `contractor`, `resource` (optional, see below).
 
-**`/v4/product/foundation-research/{id}`** — the most recent foundation research for the building, provided its report is **less than 5 years old**. Returns: `buildingId`, `inquiryId`, `inquiryType` (`foundation_research`), `documentDate`, `validUntil` (`documentDate` + 5 years), `settlementSpeed`, `skewedParallelFacade`, `skewedPerpendicularFacade`, `facadeCrack`, `overallQuality`, `recoveryAdvised` (boolean), `enforcementTerm`, `contractor`. The outcome only: the research report itself is not part of this product, so there is no `resource` here.
+**`/v4/product/foundation-research/{id}`** — the most recent foundation research for the building, provided its report is **less than 5 years old**. Returns: `buildingId`, `inquiryId`, `inquiryType` (`foundation_research`), `documentDate`, `validUntil` (`documentDate` + 5 years), `settlementSpeed`, `skewedParallelFacade`, `skewedPerpendicularFacade`, `facadeCrack`, `overallQuality`, `recoveryAdvised` (boolean), `enforcementTerm`, `contractor`, `resource` (optional, see below).
 
 Notes for both:
 
 - All fields are nullable except `buildingId`. A `null` means the underlying report did not record that observation.
-- **`resource` — the source document (`facade_scan` only).** A link to the facade scan's own document (normally a PDF), the statement its outcome was taken from. `foundation-research` does not carry it: there the document is the complete research report, and the product is the outcome. (An earlier edition of this page listed `resource` on `foundation-research` too; it is no longer returned.)
+- **`resource` — the attest.** A link to the research's own document when that document is the attest: the statement of the outcome, **at most two pages**. A longer document is the complete research report, which is not part of these products, so then there is no `resource`. That holds for both endpoints: most facade scans have an attest of one or two pages, most foundation research has a full report only.
 
   ```json
   "resource": {
@@ -72,8 +72,8 @@ Notes for both:
   ```
 
   - `url` is a **signed, short-lived link**: it works for **1 hour** from the moment of the response (`expiresAt`, ISO-8601 UTC), for anyone who holds it, with no further authentication. Fetch the document promptly; do not persist the URL — re-request the product to get a fresh one. Retrieving the document is not a separate billable call.
-  - **Freshness follows the data window.** The link is included whenever the record itself is served: within 3 years. There is no separate age limit on the document.
-  - **Absent, never `null`.** When the record has no source document on file, the `resource` key is **omitted from the response entirely**. Check for presence (`"resource" in body`), not for `null`.
+  - **Freshness follows the data window.** The link is included whenever the record itself is served and its document is the attest: within 3 years for a facade scan, 5 for foundation research. There is no separate age limit on the document.
+  - **Absent, never `null`.** When the record has no attest on file (no document, or a document of more than two pages), the `resource` key is **omitted from the response entirely**. Check for presence (`"resource" in body`), not for `null`.
   - `mediaType` is almost always `application/pdf`; a handful of legacy dossiers hold an image instead.
 - Building-level: a nummeraanduiding resolves to its pand first, so two addresses on the same building return the same outcome — the research is attached to the building, not to one address.
 - "Latest available" = the newest report by `documentDate` of that research type within the freshness window. A building whose only research is older than the window returns `404 no_data_available`, same as a building never researched.

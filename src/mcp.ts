@@ -78,7 +78,7 @@ export const PRODUCT_TOOLS: readonly ProductTool[] = [
     description:
       "Outcome of the most recent FunderMaps façade scan (QuickScan) for the building within the " +
       "last 3 years, if any: observed damage and the resulting façade risk, plus a 1-hour signed " +
-      "link to the source PDF (`resource`) when one is on file. Billable (`facade_scan4`).",
+      "link to the attest (`resource`) when its document is one: at most two pages. Billable (`facade_scan4`).",
   },
   {
     name: "get_foundation_research",
@@ -87,7 +87,8 @@ export const PRODUCT_TOOLS: readonly ProductTool[] = [
     description:
       "Outcome of the most recent documented foundation research (funderingsonderzoek) for the " +
       "building within the last 5 years, if any: type, damage cause, recovery advice, contractor. " +
-      "The outcome only: the research report itself is not part of it. Billable (`foundation_research4`).",
+      "A 1-hour signed link to the attest (`resource`) when the document is one (at most two pages); " +
+      "the full research report is not part of it. Billable (`foundation_research4`).",
   },
   {
     name: "get_statistics",
