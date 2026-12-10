@@ -61,7 +61,7 @@ Where `analysis` returns the **model-based** risk assessment, these two endpoint
 Notes for both:
 
 - All fields are nullable except `buildingId`. A `null` means the underlying report did not record that observation.
-- **`resource` — the source document.** A link to the original report (normally a PDF) the outcome was taken from:
+- **`resource` — the attest.** A link to the research's own document when that document is the attest: the statement of the outcome, **at most two pages**. A longer document is the complete research report, which is not part of these products, so then there is no `resource`. That holds for both endpoints: most facade scans have an attest of one or two pages, most foundation research has a full report only.
 
   ```json
   "resource": {
@@ -72,8 +72,8 @@ Notes for both:
   ```
 
   - `url` is a **signed, short-lived link**: it works for **1 hour** from the moment of the response (`expiresAt`, ISO-8601 UTC), for anyone who holds it, with no further authentication. Fetch the document promptly; do not persist the URL — re-request the product to get a fresh one. Retrieving the document is not a separate billable call.
-  - **Freshness follows the data window.** The link is included whenever the record itself is served: within 3 years for `facade_scan`, within 5 years for `foundation-research`. There is no separate age limit on the document.
-  - **Absent, never `null`.** When the record has no source document on file, the `resource` key is **omitted from the response entirely**. Check for presence (`"resource" in body`), not for `null`.
+  - **Freshness follows the data window.** The link is included whenever the record itself is served and its document is the attest: within 3 years for a facade scan, 5 for foundation research. There is no separate age limit on the document.
+  - **Absent, never `null`.** When the record has no attest on file (no document, or a document of more than two pages), the `resource` key is **omitted from the response entirely**. Check for presence (`"resource" in body`), not for `null`.
   - `mediaType` is almost always `application/pdf`; a handful of legacy dossiers hold an image instead.
 - Building-level: a nummeraanduiding resolves to its pand first, so two addresses on the same building return the same outcome — the research is attached to the building, not to one address.
 - "Latest available" = the newest report by `documentDate` of that research type within the freshness window. A building whose only research is older than the window returns `404 no_data_available`, same as a building never researched.

@@ -30,7 +30,7 @@ Request → Extract API key (2 methods) → Validate key in DB (60s cache) → R
 - `GET /v4/product/analysis/:id` — building risk analysis
 - `GET /v4/product/risk/:id` — subset of `analysis` for valuation chains and dashboards (issue #985)
 - `GET /v4/product/light/:id` — minimal output with a derived `overallRisk`; see `src/risk.ts` for the priority rules and the recovery-type override (issue #985)
-- `GET /v4/product/facade_scan/:id` / `GET /v4/product/foundation-research/:id` — latest research outcome within 3 y / 5 y (issue Laixer/FunderMaps#1003), plus an optional `resource` (signed 1 h link to the source PDF; issue Laixer/FunderMapsApi#140 — see "Source document link")
+- `GET /v4/product/facade_scan/:id` / `GET /v4/product/foundation-research/:id` — latest research outcome within 3 y / 5 y (issue Laixer/FunderMaps#1003); `facade_scan` adds an optional `resource` (signed 1 h link to the source PDF; issue Laixer/FunderMapsApi#140 — see "Source document link")
 - `GET /v4/product/statistics/:id` — neighborhood statistics (9 parallel queries)
 - `GET /v4/usage` — per-tenant request count stats (daily/monthly/total)
 - `POST /v4/mcp` — MCP server (Streamable HTTP, stateless, JSON responses) exposing every product route as a tool plus a free `find_building` address lookup; see `src/mcp.ts`
@@ -45,7 +45,7 @@ Each `/v4/product/*` route is wrapped in a `rateLimit(<trackerName>)` middleware
 
 ### Source document link (`resource`)
 
-The two research endpoints attach `resource: { url, expiresAt, mediaType }` — a presigned GET on `inquiry-report/<report.inquiry.document_file>` in the private bucket, valid for `DOCUMENT_LINK_TTL_SECONDS` (1 h). `src/document.ts` owns it. Rules, decided in Laixer/FunderMapsApi#140 (Yorick, 2026-09-04, "option A"):
+`facade_scan` attaches `resource: { url, expiresAt, mediaType }` (`foundation-research` does not: its document is the complete research report, and the product is the outcome only — never add it back there) — a presigned GET on `inquiry-report/<report.inquiry.document_file>` in the private bucket, valid for `DOCUMENT_LINK_TTL_SECONDS` (1 h). `src/document.ts` owns it. Rules, decided in Laixer/FunderMapsApi#140 (Yorick, 2026-09-04, "option A"):
 
 - **Freshness = the data window.** Record served ⇒ link included. No separate document-age rule (the issue's "max 2 years" clause was overruled); never add a date filter here.
 - **Omit, never null.** No document on file ⇒ the `resource` key is absent. "No document" = `document_file` NULL/empty or not a `<uuid>.<ext>` storage name — prod carries the literal placeholder `file` on ~110 legacy foundation-research rows whose upload never happened.
