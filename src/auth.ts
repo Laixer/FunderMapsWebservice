@@ -57,7 +57,8 @@ async function resolveKey(key: string): Promise<AuthResult | null> {
   // - application.auth_key:   legacy table, SHA-256 hex hashes. Holds
   //   every key issued before the @better-auth/api-key plugin landed.
   //   The C# Webservice that shared this table was retired 2026-08-29;
-  //   the rows stay until customers have moved to fmsk keys.
+  //   the rows stay until customers have moved to fmsk keys. A row with
+  //   an end date stops working on that date, like a key in the other table.
   // - auth.apikey:     Better Auth's plugin table, SHA-256
   //   base64url-no-padding hashes. New keys created via the TS API's
   //   management routes (Phase B.3) land here.
@@ -88,6 +89,7 @@ async function resolveKey(key: string): Promise<AuthResult | null> {
      FROM application.auth_key ak
      JOIN auth.organization_user ou ON ou.user_id = ak.user_id
      WHERE ak.key_hash = ${keyHashHex}
+       AND (ak.expires_at IS NULL OR ak.expires_at > now())
      ORDER BY ou.created_at, ou.organization_id
      LIMIT 1)
     UNION ALL
