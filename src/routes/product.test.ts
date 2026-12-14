@@ -39,7 +39,7 @@ mock.module("../db.ts", () => ({
 const { createDocumentLinker } = await import("../document.ts");
 mock.module("../document.ts", () => ({
   sourceDocumentResource: createDocumentLinker({
-    endpoint: "https://ams3.digitaloceanspaces.com",
+    endpoint: "https://s3.example.com",
     region: "us-east-1",
     bucket: "fundermaps",
     accessKeyId: "AKIATEST",

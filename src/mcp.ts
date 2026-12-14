@@ -11,7 +11,7 @@
 // (free, untracked) address → building lookup in `find_building`.
 //
 // Stateless on purpose: one McpServer + transport per request, no session
-// ids, no SSE keep-alive — nothing for App Platform's idle timeout to kill.
+// ids, no SSE keep-alive — nothing for a proxy's idle timeout to kill.
 
 import type { Context } from "hono";
 import { StreamableHTTPTransport } from "@hono/mcp";

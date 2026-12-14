@@ -35,7 +35,7 @@ Request → Extract API key (2 methods) → Validate key in DB (60s cache) → R
 - `GET /v4/usage` — per-tenant request count stats (daily/monthly/total)
 - `POST /v4/mcp` — MCP server (Streamable HTTP, stateless, JSON responses) exposing every product route as a tool plus a free `find_building` address lookup; see `src/mcp.ts`
 - `GET /v4/health` — public readiness check (issue Laixer/FunderMaps#1014): `SELECT 1` through the pool, 2 s timeout, verdict cached 5 s; 200 `{ status: "ok" }` or 503 `service_unavailable`; unauthenticated, never tracked. See `src/health.ts`
-- `GET /health` — liveness for DigitalOcean's probes only (container-direct; the `/v4` ingress rule never exposes it). Dependency-free on purpose: must not fail on a DB blip
+- `GET /health` — liveness for the deployment's own probes only (container-direct; the front only routes `/v4`). Dependency-free on purpose: must not fail on a DB blip
 
 ### MCP endpoint
 
