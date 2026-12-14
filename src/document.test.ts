@@ -10,7 +10,7 @@ import {
 // Presigning is a local SigV4 computation — no network — so dummy
 // credentials exercise the real code path.
 const STORAGE: DocumentStorageConfig = {
-  endpoint: "https://ams3.digitaloceanspaces.com",
+  endpoint: "https://s3.example.com",
   region: "us-east-1",
   bucket: "fundermaps",
   accessKeyId: "AKIATEST",
@@ -63,7 +63,7 @@ describe("createDocumentLinker (storage configured)", () => {
     const resource = link(PDF);
     expect(resource).toBeDefined();
     const url = new URL(resource!.url);
-    expect(url.origin).toBe("https://ams3.digitaloceanspaces.com");
+    expect(url.origin).toBe("https://s3.example.com");
     expect(url.pathname).toBe(`/fundermaps/inquiry-report/${PDF}`);
     expect(url.searchParams.get("X-Amz-Algorithm")).toBe("AWS4-HMAC-SHA256");
     expect(url.searchParams.get("X-Amz-Credential")).toStartWith("AKIATEST/");

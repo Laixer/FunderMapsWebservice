@@ -96,8 +96,8 @@ app.onError((err, c) => {
   );
 });
 
-// Liveness for DigitalOcean's probes (container-direct; the /v4 ingress rule
-// never exposes it). Dependency-free on purpose — see src/health.ts.
+// Liveness for the deployment's own probes (container-direct; the front only
+// routes /v4, so it is never public). Dependency-free on purpose — see src/health.ts.
 app.get("/health", (c) => c.json({ status: "ok" }));
 
 // Public readiness check for API consumers (issue Laixer/FunderMaps#1014).

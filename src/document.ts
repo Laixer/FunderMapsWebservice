@@ -130,7 +130,7 @@ export function createDocumentLinker(
       bucket: config.bucket,
       accessKeyId: config.accessKeyId,
       secretAccessKey: config.secretAccessKey,
-      // DO Spaces: https://ams3.digitaloceanspaces.com/<bucket>/<key>
+      // Path-style: https://<endpoint>/<bucket>/<key>
       virtualHostedStyle: false,
     });
 
