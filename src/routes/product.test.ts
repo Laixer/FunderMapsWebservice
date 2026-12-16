@@ -386,6 +386,8 @@ describe("GET /light/:id", () => {
 // document. Rule A: freshness == the endpoint's data window (3 y / 5 y), so
 // there is no "document too old" case to test — if the row is served, the
 // link is there. No document on file → the key is ABSENT, never null.
+// `foundation-research` never carries it: its document is the complete
+// research report, and the product is the outcome.
 describe("research endpoints — source document `resource` (#140)", () => {
   const DOC = "8286ef68-9217-4508-b9e2-6d3e9c5a18da.pdf";
   const RESEARCH_ROW = {
@@ -413,11 +415,25 @@ describe("research endpoints — source document `resource` (#140)", () => {
     expect(capturedQuery).toContain("FROM report.inquiry i");
   });
 
-  test("foundation-research: document on file → resource with a 1 h presigned URL", async () => {
+  test("foundation-research: document on file → still no resource, and no trace of the document", async () => {
     queryRows = [RESEARCH_ROW];
     const res = await product.request(`/foundation-research/${BAG}`);
     expect(res.status).toBe(200);
     const body = (await res.json()) as Record<string, unknown>;
+    expect("resource" in body).toBe(false);
+    expect("documentFile" in body).toBe(false);
+    expect(JSON.stringify(body)).not.toContain(DOC);
+    // the outcome itself is all there
+    expect(body.overallQuality).toBe("mediocre");
+    expect(body.recoveryAdvised).toBe(true);
+  });
+
+  test("facade_scan: document on file → resource with a 1 h presigned URL", async () => {
+    queryRows = [{ ...RESEARCH_ROW, inquiryType: "facade_scan", facadeScanRisk: "c" }];
+    const res = await product.request(`/facade_scan/${BAG}`);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body.facadeScanRisk).toBe("c");
     expect(body.resource).toBeDefined();
     const resource = body.resource as { url: string; expiresAt: string; mediaType: string };
     const url = new URL(resource.url);
@@ -426,16 +442,6 @@ describe("research endpoints — source document `resource` (#140)", () => {
     expect(resource.mediaType).toBe("application/pdf");
     expect(Date.parse(resource.expiresAt)).toBeGreaterThan(Date.now());
     // The storage name itself is never exposed as a top-level field.
-    expect("documentFile" in body).toBe(false);
-  });
-
-  test("facade_scan: document on file → resource present", async () => {
-    queryRows = [{ ...RESEARCH_ROW, inquiryType: "facade_scan", facadeScanRisk: "c" }];
-    const res = await product.request(`/facade_scan/${BAG}`);
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as Record<string, unknown>;
-    expect(body.facadeScanRisk).toBe("c");
-    expect((body.resource as { url: string }).url).toContain(`inquiry-report/${DOC}`);
     expect("documentFile" in body).toBe(false);
   });
 
@@ -455,7 +461,7 @@ describe("research endpoints — source document `resource` (#140)", () => {
     }
   });
 
-  test("the rest of the contract is unchanged by the new field", async () => {
+  test("foundation-research: the contract is the outcome's fields, nothing else", async () => {
     queryRows = [RESEARCH_ROW];
     const res = await product.request(`/foundation-research/${BAG}`);
     const body = (await res.json()) as Record<string, unknown>;
@@ -474,7 +480,6 @@ describe("research endpoints — source document `resource` (#140)", () => {
         "recoveryAdvised",
         "enforcementTerm",
         "contractor",
-        "resource",
       ].sort(),
     );
   });
