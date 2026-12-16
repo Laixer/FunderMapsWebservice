@@ -17,7 +17,7 @@ bun run typecheck    # tsc --noEmit
 
 ## Architecture
 
-5 dependencies: `hono`, `postgres`, `zod`, plus `@hono/mcp` + `@modelcontextprotocol/sdk` for the MCP endpoint. No ORM — raw SQL via postgres.js tagged templates. Object storage goes through Bun's built-in `S3Client` (presign only, no SDK).
+3 dependencies: `hono`, `postgres`, `zod`. The MCP endpoint speaks the protocol itself (no MCP packages). No ORM — raw SQL via postgres.js tagged templates. Object storage goes through Bun's built-in `S3Client` (presign only, no SDK).
 
 ### Request Flow
 
@@ -39,7 +39,7 @@ Request → Extract API key (2 methods) → Validate key in DB (60s cache) → R
 
 ### MCP endpoint
 
-`POST /v4/mcp` (`src/mcp.ts`) builds one `McpServer` + `StreamableHTTPTransport` per request (stateless: no session id, `enableJsonResponse`, non-POST → 405). `authMiddleware` runs on the route so an unauthenticated caller gets the normal JSON 401. Each product tool **dispatches in-process** via `app.request("/v4/product/…/:id", { Authorization })` with the caller's own bearer — no duplicated SQL, and auth (60s cache hit), `rateLimit`, the product query and `trackerMiddleware` all run exactly as for a REST call, so billing is identical. Tool results: 200 → body as text + `structuredContent`; non-200 → `isError` with the route's `{ code, message }` (plus `Retry-After` on 429). `find_building` (postal code + house number → `geocoder.address` rows, indexed on `postal_code`) is the only SQL the file owns and is deliberately untracked. Tool catalogue and paths are pinned by `mcp.test.ts`; adding a product route means adding a row to `PRODUCT_TOOLS`.
+`POST /v4/mcp` (`src/mcp.ts`) answers JSON-RPC itself: `initialize`, `ping`, `tools/list`, `tools/call`, with the Streamable HTTP rules for a stateless JSON server (no session id; Accept, Content-Type and `mcp-protocol-version` checked; batches; notifications → 202; non-POST → 405). `authMiddleware` runs on the route so an unauthenticated caller gets the normal JSON 401. Each product tool **dispatches in-process** via `app.request("/v4/product/…/:id", { Authorization })` with the caller's own bearer — no duplicated SQL, and auth (60s cache hit), `rateLimit`, the product query and `trackerMiddleware` all run exactly as for a REST call, so billing is identical. Tool results: 200 → body as text + `structuredContent`; non-200 → `isError` with the route's `{ code, message }` (plus `Retry-After` on 429). `find_building` (postal code + house number → `geocoder.address` rows, indexed on `postal_code`) is the only SQL the file owns and is deliberately untracked. Tool catalogue and paths are pinned by `mcp.test.ts`; adding a product route means adding a row to `PRODUCT_TOOLS`.
 
 Each `/v4/product/*` route is wrapped in a `rateLimit(<trackerName>)` middleware that enforces a per-(organization, product) calendar-window limit from `application.organization_rate_limit`, shared by all of the organization's keys, counted from `application.product_tracker_count` (kept per UTC day by a trigger on `product_tracker`, so a check reads at most 31 rows). The unit is **billable events** (post-dedup `product_tracker` rows), not raw requests — same unit we bill on. Absent config row = unlimited. Overage returns 429 + `Retry-After` and emits a one-line JSON `rate_limit_exceeded` log for monitoring. See `src/rate-limit.ts` and issue #8.
 
