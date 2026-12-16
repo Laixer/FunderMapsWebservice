@@ -386,6 +386,8 @@ describe("GET /light/:id", () => {
 // document. Rule A: freshness == the endpoint's data window (3 y / 5 y), so
 // there is no "document too old" case to test — if the row is served, the
 // link is there. No document on file → the key is ABSENT, never null.
+// Only the attest is handed out (FunderMapsStudio#163): a document of at most
+// two pages, by report.document_page_count; a longer or uncounted one is not.
 describe("research endpoints — source document `resource` (#140)", () => {
   const DOC = "8286ef68-9217-4508-b9e2-6d3e9c5a18da.pdf";
   const RESEARCH_ROW = {
@@ -395,6 +397,7 @@ describe("research endpoints — source document `resource` (#140)", () => {
     documentDate: "2024-03-01",
     validUntil: "2029-03-01",
     documentFile: DOC,
+    documentPages: 1,
     settlementSpeed: "small",
     skewedParallelFacade: null,
     skewedPerpendicularFacade: null,
@@ -413,11 +416,25 @@ describe("research endpoints — source document `resource` (#140)", () => {
     expect(capturedQuery).toContain("FROM report.inquiry i");
   });
 
-  test("foundation-research: document on file → resource with a 1 h presigned URL", async () => {
-    queryRows = [RESEARCH_ROW];
+  test("foundation-research: a full report on file (28 pages) → no resource, and no trace of the document", async () => {
+    queryRows = [{ ...RESEARCH_ROW, documentPages: 28 }];
     const res = await product.request(`/foundation-research/${BAG}`);
     expect(res.status).toBe(200);
     const body = (await res.json()) as Record<string, unknown>;
+    expect("resource" in body).toBe(false);
+    expect("documentFile" in body).toBe(false);
+    expect(JSON.stringify(body)).not.toContain(DOC);
+    // the outcome itself is all there
+    expect(body.overallQuality).toBe("mediocre");
+    expect(body.recoveryAdvised).toBe(true);
+  });
+
+  test("facade_scan: document on file → resource with a 1 h presigned URL", async () => {
+    queryRows = [{ ...RESEARCH_ROW, inquiryType: "facade_scan", facadeScanRisk: "c" }];
+    const res = await product.request(`/facade_scan/${BAG}`);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body.facadeScanRisk).toBe("c");
     expect(body.resource).toBeDefined();
     const resource = body.resource as { url: string; expiresAt: string; mediaType: string };
     const url = new URL(resource.url);
@@ -426,16 +443,6 @@ describe("research endpoints — source document `resource` (#140)", () => {
     expect(resource.mediaType).toBe("application/pdf");
     expect(Date.parse(resource.expiresAt)).toBeGreaterThan(Date.now());
     // The storage name itself is never exposed as a top-level field.
-    expect("documentFile" in body).toBe(false);
-  });
-
-  test("facade_scan: document on file → resource present", async () => {
-    queryRows = [{ ...RESEARCH_ROW, inquiryType: "facade_scan", facadeScanRisk: "c" }];
-    const res = await product.request(`/facade_scan/${BAG}`);
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as Record<string, unknown>;
-    expect(body.facadeScanRisk).toBe("c");
-    expect((body.resource as { url: string }).url).toContain(`inquiry-report/${DOC}`);
     expect("documentFile" in body).toBe(false);
   });
 
@@ -455,8 +462,8 @@ describe("research endpoints — source document `resource` (#140)", () => {
     }
   });
 
-  test("the rest of the contract is unchanged by the new field", async () => {
-    queryRows = [RESEARCH_ROW];
+  test("foundation-research: the contract is the outcome's fields, nothing else", async () => {
+    queryRows = [{ ...RESEARCH_ROW, documentPages: 28 }];
     const res = await product.request(`/foundation-research/${BAG}`);
     const body = (await res.json()) as Record<string, unknown>;
     expect(Object.keys(body).sort()).toEqual(
@@ -474,8 +481,39 @@ describe("research endpoints — source document `resource` (#140)", () => {
         "recoveryAdvised",
         "enforcementTerm",
         "contractor",
-        "resource",
       ].sort(),
     );
   });
+});
+
+describe("research endpoints — the attest only (FunderMapsStudio#163)", () => {
+  const DOC = "8286ef68-9217-4508-b9e2-6d3e9c5a18da.pdf";
+  const ROW = {
+    buildingId: BAG, inquiryId: 4712, inquiryType: "facade_scan", documentDate: "2025-03-01", validUntil: "2028-03-01",
+    documentFile: DOC, documentPages: 1 as number | null, settlementSpeed: null, skewedParallelFacade: null,
+    skewedPerpendicularFacade: null, facadeCrack: null, overallQuality: null, recoveryAdvised: null, enforcementTerm: null,
+    contractor: null, facadeScanRisk: "b",
+  };
+
+  test("the query reads the page count of the record's own document", async () => {
+    queryRows = [ROW];
+    await product.request(`/facade_scan/${BAG}`);
+    expect(capturedQuery).toContain("report.document_page_count p WHERE p.document_file = i.document_file");
+    expect(capturedQuery).toContain('AS "documentPages"');
+  });
+
+  for (const path of ["facade_scan", "foundation-research"]) {
+    const type = path === "facade_scan" ? "facade_scan" : "foundation_research";
+    for (const [pages, given] of [[1, true], [2, true], [3, false], [28, false], [null, false]] as const) {
+      test(`${path}: a document of ${pages ?? "uncounted"} pages → resource ${given ? "given" : "left out"}`, async () => {
+        queryRows = [{ ...ROW, inquiryType: type, documentPages: pages }];
+        const res = await product.request(`/${path}/${BAG}`);
+        expect(res.status).toBe(200);
+        const body = (await res.json()) as Record<string, unknown>;
+        expect("resource" in body).toBe(given);
+        expect("documentPages" in body).toBe(false);
+        if (!given) expect(JSON.stringify(body)).not.toContain(DOC);
+      });
+    }
+  }
 });
