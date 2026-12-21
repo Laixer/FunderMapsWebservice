@@ -2,6 +2,7 @@ import { createMiddleware } from "hono/factory";
 import { sql } from "./db.ts";
 import { errorJson } from "./errors.ts";
 import type { AppEnv } from "./index.ts";
+import { noteMissingKey, noteRefusedKey } from "./refused-key.ts";
 
 interface AuthResult {
   userId: string;
@@ -111,7 +112,11 @@ async function resolveKey(key: string): Promise<AuthResult | null> {
     LIMIT 1
   `;
 
-  if (rows.length === 0) return null;
+  if (rows.length === 0) {
+    // Why it was refused is for our own log only (src/refused-key.ts). Not awaited.
+    noteRefusedKey(keyHashHex, keyHashB64Url);
+    return null;
+  }
 
   // Fire-and-forget usage bump on the matching table. Cache miss only —
   // bounded to once per AUTH_TTL_MS per key, so this won't hammer the
@@ -143,6 +148,7 @@ async function resolveKey(key: string): Promise<AuthResult | null> {
 export const authMiddleware = createMiddleware<AppEnv>(async (c, next) => {
   const key = extractKey(c);
   if (!key) {
+    noteMissingKey();
     return errorJson(
       c,
       401,
