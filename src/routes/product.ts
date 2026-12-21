@@ -334,10 +334,16 @@ product.get("/light/:id", rateLimit("light3"), async (c) => {
 // of its outcome. A foundation research's document is the complete research
 // report, which is not part of this product, so `foundation-research`
 // returns the outcome alone.
+//
+// A PRIVATE rapportage (access_policy, Studio #27) is only ever served to a key of the organisation that owns its data
+// (data_owner_organization_id = the key's tenant); every other key gets the newest SHARED one, as if the private one
+// were not there. Stricter than the platform API, which also lets FunderMaps' own people read it: this is the paid
+// product for outside callers, and no FunderMaps app reads it. A request without a tenant gets shared rows only.
 async function latestResearchOutcome(
   externalId: string,
   type: "facade_scan" | "foundation_research",
   freshnessYears: number,
+  tenantId: string | undefined,
 ) {
   const rows = await sql`
     SELECT
@@ -407,6 +413,7 @@ async function latestResearchOutcome(
       AND i.type = ${type}::report.inquiry_type
       AND i.document_date > CURRENT_DATE - make_interval(years => ${freshnessYears})
       AND i.document_date <= CURRENT_DATE + interval '3 months'
+      AND (i.access_policy IS DISTINCT FROM 'private' OR i.data_owner_organization_id = ${tenantId ?? null}::uuid)
     ORDER BY i.document_date DESC, s.create_date DESC
     LIMIT 1
   `;
@@ -448,7 +455,7 @@ product.get("/facade_scan/:id", rateLimit("facade_scan4"), async (c) => {
   if (!resolution.ok) return resolutionError(c, id, resolution.reason);
   const externalId = resolution.externalId;
 
-  const row = await latestResearchOutcome(externalId, "facade_scan", 3);
+  const row = await latestResearchOutcome(externalId, "facade_scan", 3, c.get("tenantId"));
   if (!row) {
     return researchNotFound(c, id, externalId, "facade scan (QuickScan)", 3);
   }
@@ -489,6 +496,7 @@ product.get(
       externalId,
       "foundation_research",
       5,
+      c.get("tenantId"),
     );
     if (!row) {
       return researchNotFound(c, id, externalId, "foundation research", 5);
