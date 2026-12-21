@@ -66,7 +66,7 @@ Notes for both:
 
   ```json
   "resource": {
-    "url": "https://ams3.digitaloceanspaces.com/…/inquiry-report/8286ef68-….pdf?X-Amz-Algorithm=AWS4-HMAC-SHA256&…",
+    "url": "https://…/inquiry-report/8286ef68-….pdf?X-Amz-Algorithm=AWS4-HMAC-SHA256&…",
     "expiresAt": "2026-09-04T13:00:00.000Z",
     "mediaType": "application/pdf"
   }
