@@ -67,9 +67,9 @@ app.use("*", logger());
 app.use("*", secureHeaders());
 
 app.onError((err, c) => {
-  // A deliberate HTTP answer thrown by a library keeps its own status and body.
-  // @hono/mcp throws one for an unsupported MCP protocol version, which
-  // otherwise reached the client as a generic 500 (issue #44).
+  // A deliberate HTTP answer keeps its own status and body. The MCP handler
+  // (src/mcp.ts) throws one for a request it refuses, an unsupported protocol
+  // version among them, which once reached the client as a generic 500 (issue #44).
   if (err instanceof HTTPException) return err.getResponse();
   // The database dropped out from under the request (failover, maintenance):
   // not a bug in this request, so 503 with a retry hint rather than a 500.
@@ -96,8 +96,8 @@ app.onError((err, c) => {
   );
 });
 
-// Liveness for DigitalOcean's probes (container-direct; the /v4 ingress rule
-// never exposes it). Dependency-free on purpose — see src/health.ts.
+// Liveness for the deployment's own probes (container-direct; the front only
+// routes /v4, so it is never public). Dependency-free on purpose — see src/health.ts.
 app.get("/health", (c) => c.json({ status: "ok" }));
 
 // Public readiness check for API consumers (issue Laixer/FunderMaps#1014).
