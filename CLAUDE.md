@@ -60,6 +60,8 @@ Auth is **dual-stack** as of `72a11e3` (Phase B.2 of the apiKey migration):
 
 `resolveKey` issues a single `UNION ALL` joining `organization_user` on both branches and returns at most one row (a plaintext only matches one table). The `source` column ("legacy" vs "ba") routes the fire-and-forget usage UPDATE to the right table. 60s in-memory cache per key (`AUTH_TTL_MS`); cache miss is the only time we hit the DB or bump usage. We deliberately don't pull in `better-auth` as a dependency on this billable surface — the BA hash format is reproduced inline (`sha256Base64Url`).
 
+A refused request (401) leaves a `key_refused` JSON log line with the reason (`no_key`, `unknown`, `disabled`, `expired`, `no_organization`, `not_checked`) and, when the key's row still exists, the organization id and the key row's id. The caller is never told more than `missing_api_key` / `invalid_api_key`. The lookup runs only on refusals, is not awaited, and is limited to one a minute per key and 60 a minute in all; `refused` in the line counts the refusals since that key's previous line. Never put the key, a part of it or its hash in the line. See `src/refused-key.ts`.
+
 The legacy branch dies in Phase D once `auth_key` drains (the C# Webservice was retired 2026-08-29; only customer key migration remains).
 
 ### Geocoder ID Resolution
@@ -128,6 +130,7 @@ src/
 ├── errors.ts       # Non-200 { code, message } contract: ErrorCode union + errorJson/clampId helpers
 ├── document.ts     # `resource` on the research endpoints: presigned 1 h link to the source PDF (issue FunderMapsApi#140)
 ├── auth.ts         # API key middleware (Bearer only; dual-stack UNION ALL across auth_key + apikey)
+├── refused-key.ts  # Log line for a 401: why, and which organization (not awaited, bounded; never the key)
 ├── geocoder.ts     # ID format detection + resolution functions
 ├── enums.ts        # Canonical enum label sets mirroring pg_enum; doc/db sync checked by enums.test.ts (issue #996)
 ├── rate-limit.ts   # Per-(organization, product) calendar-window rate limit middleware
