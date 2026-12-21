@@ -24,7 +24,6 @@ The previous version, `/api/v3`, was switched off on 2026-08-29 and now returns 
 | `GET /v4/usage` | Your organization's billed-event counts (last 30 days per day, this year per month, all-time total) | free |
 | `DELETE /v4/watch/{id}` | Ends the change notices for one address before its watch period is over — [details](#9-change-notices) | free |
 | `GET /v4/health` | Availability probe, unauthenticated — [details](#7-health-check) | free |
-| `POST /v4/mcp` | The same products as an MCP server for AI agents — [details](#mcp-endpoint-for-ai-agents) | per tool |
 
 Billing counts **billable events**: one event per (product, building) per 24 hours, regardless of how often you request it. Per-product usage limits may apply to your key; see [rate limits](#5-error-responses).
 
@@ -81,39 +80,6 @@ Notes for both:
 - The skew/settlement classifications use the same scale (`nil` → `very_big`) and derivation as the public facade-scan map layer; `facadeCrack` is the worst of the four facade crack observations.
 
 Same authentication, ID formats, and error responses as `analysis`.
-
-### MCP endpoint for AI agents
-
-`POST /v4/mcp` exposes the same products as an [MCP](https://modelcontextprotocol.io) server (Streamable HTTP, stateless, JSON responses), so an AI agent — Claude, ChatGPT, an in-house LLM tool — can call FunderMaps directly with your existing API key. Nothing else changes: the same `Authorization: Bearer fmsk.…` header, the same billing (a tool call is recorded as the corresponding product, with the same 24-hour deduplication), the same rate limits and the same error codes.
-
-Tools:
-
-| Tool | Equivalent REST call | Billed as |
-|---|---|---|
-| `find_building` (`postalCode`, `houseNumber`) | — (address → BAG id lookup) | free |
-| `get_analysis` (`id`) | `GET /v4/product/analysis/{id}` | `analysis3` |
-| `get_risk` (`id`) | `GET /v4/product/risk/{id}` | `risk3` |
-| `get_light` (`id`) | `GET /v4/product/light/{id}` | `light3` |
-| `get_facade_scan` (`id`) | `GET /v4/product/facade_scan/{id}` | `facade_scan4` |
-| `get_foundation_research` (`id`) | `GET /v4/product/foundation-research/{id}` | `foundation_research4` |
-| `get_statistics` (`id`) | `GET /v4/product/statistics/{id}` | `statistics3` |
-| `get_usage` | `GET /v4/usage` | free |
-
-Connecting (Claude Desktop / Claude Code / any Streamable-HTTP client):
-
-```json
-{
-  "mcpServers": {
-    "fundermaps": {
-      "type": "http",
-      "url": "https://ws.fundermaps.com/v4/mcp",
-      "headers": { "Authorization": "Bearer fmsk.your-key" }
-    }
-  }
-}
-```
-
-Tool results carry the REST JSON body both as text and as `structuredContent`; a non-200 REST response becomes a tool error whose text starts with the REST `code` (`no_data_available`, `rate_limit_exceeded`, …) so the agent can pick the same follow-up a REST consumer would. The endpoint is POST-only: `GET`/`DELETE` return `405` because there are no sessions to resume or terminate.
 
 ## 2. Authentication
 
@@ -436,7 +402,7 @@ The words FunderMaps itself uses for these values, in its reports, its mails and
 
 `/api/v3` was retired on 2026-08-29. The data and its meaning did not change between v3 and v4 — the same building returns the same assessment — but the wire format did. This appendix exists so historical v3 output can be reconciled with v4; nothing in it is needed for a new integration.
 
-- **Paths:** `/api/v3/product/{analysis|statistics}/{id}` → `/v4/product/…/{id}`. `risk`, `light`, `facade_scan`, `foundation-research`, `usage`, `health` and `mcp` have no v3 equivalent.
+- **Paths:** `/api/v3/product/{analysis|statistics}/{id}` → `/v4/product/…/{id}`. `risk`, `light`, `facade_scan`, `foundation-research`, `usage` and `health` have no v3 equivalent.
 - **Authentication:** only `Authorization: Bearer fmsk.…`; `X-API-Key`, `Authorization: authkey` and `?authkey=` are gone.
 - **Enums are strings, not integers** — mapping tables below. Do not derive the mapping from the position of a value in the [enum reference](#enum-reference); that table follows the database ordering, which is not the v3 ordering.
 - **Analysis:** `enforcementTerm` and `overallQuality` were removed (source column had drifted from the documented semantics); `addressCount` was added.
