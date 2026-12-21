@@ -311,7 +311,7 @@ Notices are set up per organization, together with FunderMaps: the address to po
 
 ### When a notice is sent
 
-The model is recalculated once a day, in the evening (Amsterdam time). After each run the new answers are compared with those of the day before. A watched address gets a notice when:
+The model is recalculated at least once a day (Amsterdam time). After each run the new answers are compared with those of the run before. A watched address gets a notice when:
 
 - **the risk class changed**: the overall class of its building, the `overallRisk` of `/v4/product/light` (§1), `a` to `e`; or
 - **the research changed** while the class stayed the same: the model now rests on another research report, another kind of research, or another recorded repair. This kind can be switched off for your organization.
