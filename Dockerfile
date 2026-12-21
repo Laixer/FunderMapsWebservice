@@ -7,7 +7,7 @@
 #
 # This is the image production and staging run.
 
-ARG BUN_VERSION=1.3
+ARG BUN_VERSION=1.4.5
 FROM oven/bun:${BUN_VERSION}-slim AS deps
 WORKDIR /app
 COPY package.json bun.lock ./
