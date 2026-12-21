@@ -10,12 +10,18 @@
 // data. No SQL is duplicated here; the only query this file owns is the
 // (free, untracked) address → building lookup in `find_building`.
 //
-// Stateless on purpose: one McpServer + transport per request, no session
-// ids, no SSE keep-alive — nothing for App Platform's idle timeout to kill.
+// Stateless on purpose: no session ids, no SSE keep-alive — nothing for a
+// proxy's idle timeout to kill. One POST carries JSON-RPC message(s), one JSON
+// body answers them.
+//
+// The protocol is small enough to speak ourselves (FunderMapsStudio#263: fewer
+// packages): `initialize`, `ping`, `tools/list`, `tools/call`, and the
+// Streamable HTTP rules for a stateless JSON server (Accept, Content-Type, the
+// `mcp-protocol-version` header, batches, notifications → 202). The answers are
+// the ones the MCP SDK and @hono/mcp gave before, request for request.
 
 import type { Context } from "hono";
-import { StreamableHTTPTransport } from "@hono/mcp";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { sql } from "./db.ts";
 import { clampId } from "./errors.ts";
@@ -160,72 +166,88 @@ export async function findBuilding(postalCode: string, houseNumber: string) {
   return { matches: rows as Record<string, unknown>[] };
 }
 
-export function buildMcpServer(dispatch: Dispatch): McpServer {
-  const server = new McpServer(
-    { name: MCP_SERVER_NAME, version: MCP_SERVER_VERSION },
-    {
-      instructions:
-        "FunderMaps: foundation (fundering) data for buildings in the Netherlands. Identify a " +
-        "building by BAG id; if you only have an address, call `find_building` first. A product " +
-        "tool takes the building id or the address id; the answer is about the building either " +
-        "way, except `restorationCostsResidence`, which needs the address id. Product " +
-        "tools are billed per building per 24h, identical to the REST API — prefer `get_light` " +
-        "for a single verdict and `get_analysis` when you need the underlying fields. " +
-        "Risk letters run a (lowest) to e (highest). `reliability` tells you how the value was " +
-        "established: `established` = measured on this building, `indicative` = modelled.",
-    },
-  );
+/** Protocol versions this server speaks; the first is the newest. */
+export const SUPPORTED_PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05", "2024-10-07"];
+const LATEST_PROTOCOL_VERSION = SUPPORTED_PROTOCOL_VERSIONS[0]!;
+// What a request without an `mcp-protocol-version` header is taken to speak.
+const DEFAULT_PROTOCOL_VERSION = "2025-03-26";
 
-  server.registerTool(
-    "find_building",
+const INSTRUCTIONS =
+  "FunderMaps: foundation (fundering) data for buildings in the Netherlands. Identify a " +
+  "building by BAG id; if you only have an address, call `find_building` first. A product " +
+  "tool takes the building id or the address id; the answer is about the building either " +
+  "way, except `restorationCostsResidence`, which needs the address id. Product " +
+  "tools are billed per building per 24h, identical to the REST API — prefer `get_light` " +
+  "for a single verdict and `get_analysis` when you need the underlying fields. " +
+  "Risk letters run a (lowest) to e (highest). `reliability` tells you how the value was " +
+  "established: `established` = measured on this building, `indicative` = modelled.";
+
+type ToolResult = {
+  content: { type: "text"; text: string }[];
+  structuredContent?: Record<string, unknown>;
+  isError?: boolean;
+};
+
+export interface Tool {
+  name: string;
+  title: string;
+  description: string;
+  input: z.ZodObject<z.ZodRawShape>;
+  run: (args: Record<string, unknown>) => Promise<ToolResult>;
+}
+
+/** The tool catalogue, bound to one caller's in-process dispatch. */
+export function buildTools(dispatch: Dispatch): Tool[] {
+  const tools: Tool[] = [
     {
+      name: "find_building",
       title: "Find building by postal code + house number",
       description:
         "Resolve a Dutch postal code (e.g. `3011AD`) and house number (e.g. `12` or `25bis`) to " +
         "BAG address and building identifiers. Returns up to 20 matches (exact house number " +
         "first). Free — not a billable product call.",
-      inputSchema: {
+      input: z.object({
         postalCode: z.string().min(6).max(7).describe("Dutch postal code, e.g. 3011AD or 3011 AD"),
         houseNumber: z.string().min(1).max(16).describe("House number incl. suffix, e.g. 12, 25bis, 15a"),
+      }),
+      run: async (args) => {
+        const { postalCode, houseNumber } = args as { postalCode: string; houseNumber: string };
+        const result = await findBuilding(postalCode, houseNumber);
+        if ("error" in result) {
+          return {
+            isError: true,
+            content: [{ type: "text", text: `${result.error}: '${clampId(postalCode)}' is not a Dutch postal code.` }],
+          };
+        }
+        if (result.matches.length === 0) {
+          return {
+            isError: true,
+            content: [{ type: "text", text: `address_not_found: no BAG address at ${postalCode} ${houseNumber}.` }],
+            structuredContent: { matches: [] },
+          };
+        }
+        return {
+          content: [{ type: "text", text: JSON.stringify(result.matches) }],
+          structuredContent: { matches: result.matches },
+        };
       },
     },
-    async ({ postalCode, houseNumber }) => {
-      const result = await findBuilding(postalCode, houseNumber);
-      if ("error" in result) {
-        return {
-          isError: true,
-          content: [{ type: "text", text: `${result.error}: '${clampId(postalCode)}' is not a Dutch postal code.` }],
-        };
-      }
-      if (result.matches.length === 0) {
-        return {
-          isError: true,
-          content: [{ type: "text", text: `address_not_found: no BAG address at ${postalCode} ${houseNumber}.` }],
-          structuredContent: { matches: [] },
-        };
-      }
-      return {
-        content: [{ type: "text", text: JSON.stringify(result.matches) }],
-        structuredContent: { matches: result.matches },
-      };
-    },
-  );
+  ];
 
   for (const tool of PRODUCT_TOOLS) {
-    server.registerTool(
-      tool.name,
-      {
-        title: tool.title,
-        description: tool.description,
-        inputSchema: {
-          id: z.string().min(1).max(64).describe(
-            tool.name === "get_statistics"
-              ? ID_DESCRIPTION + " Also accepts a CBS neighbourhood id `BU{8 digits}`."
-              : ID_DESCRIPTION,
-          ),
-        },
-      },
-      async ({ id }) => {
+    tools.push({
+      name: tool.name,
+      title: tool.title,
+      description: tool.description,
+      input: z.object({
+        id: z.string().min(1).max(64).describe(
+          tool.name === "get_statistics"
+            ? ID_DESCRIPTION + " Also accepts a CBS neighbourhood id `BU{8 digits}`."
+            : ID_DESCRIPTION,
+        ),
+      }),
+      run: async (args) => {
+        const { id } = args as { id: string };
         // Cheap pre-check so a garbage id never reaches the route (the route
         // would 404 anyway; this just saves the in-process round-trip).
         if (detectFormat(id) === "unknown") {
@@ -235,25 +257,139 @@ export function buildMcpServer(dispatch: Dispatch): McpServer {
             structuredContent: { error: "identifier_invalid", status: 404 },
           };
         }
-        const res = await dispatch(`${tool.path}/${encodeURIComponent(id)}`);
-        return toToolResult(res);
+        return toToolResult(await dispatch(`${tool.path}/${encodeURIComponent(id)}`));
       },
-    );
+    });
   }
 
-  server.registerTool(
-    "get_usage",
-    {
-      title: "API usage for your organisation",
-      description:
-        "Billable product calls made by your organisation: per day (last 30 days), per month " +
-        "(this year) and total. Free.",
-      inputSchema: {},
-    },
-    async () => toToolResult(await dispatch("/v4/usage")),
-  );
+  tools.push({
+    name: "get_usage",
+    title: "API usage for your organisation",
+    description:
+      "Billable product calls made by your organisation: per day (last 30 days), per month " +
+      "(this year) and total. Free.",
+    input: z.object({}),
+    run: async () => toToolResult(await dispatch("/v4/usage")),
+  });
 
-  return server;
+  return tools;
+}
+
+/** The `tools/list` entries: JSON Schema (draft-07) of each tool's input. */
+export function listTools(tools: Tool[]) {
+  return tools.map((t) => ({
+    name: t.name,
+    title: t.title,
+    description: t.description,
+    inputSchema: z.toJSONSchema(t.input, { target: "draft-7", io: "input" }),
+    execution: { taskSupport: "forbidden" },
+  }));
+}
+
+const toolError = (text: string): ToolResult => ({ content: [{ type: "text", text }], isError: true });
+
+// A zod issue list as one message, the way the MCP SDK words it: "<message> at <path>" per issue.
+function issueText(issues: z.core.$ZodIssue[]): string {
+  return issues
+    .map((i) => {
+      if (!i.path?.length) return i.message;
+      const path = i.path.reduce<string>((acc, seg, n) => (n === 0 ? String(seg) : typeof seg === "number" ? `${acc}[${seg}]` : `${acc}.${String(seg)}`), "");
+      return `${i.message} at ${path}`;
+    })
+    .join("\n");
+}
+
+/** One `tools/call`: an unknown tool or invalid arguments are a tool error, as is a handler that throws. */
+export async function callTool(tools: Tool[], name: string, args: unknown): Promise<ToolResult> {
+  try {
+    const tool = tools.find((t) => t.name === name);
+    if (!tool) return toolError(`MCP error -32602: Tool ${name} not found`);
+    const parsed = await tool.input.safeParseAsync(args ?? {});
+    if (!parsed.success) {
+      return toolError(`MCP error -32602: Input validation error: Invalid arguments for tool ${name}: ${issueText(parsed.error.issues)}`);
+    }
+    // content, structuredContent, isError: the order the SDK gave its answers in
+    const { content, structuredContent, isError } = await tool.run(parsed.data as Record<string, unknown>);
+    return { content, ...(structuredContent !== undefined && { structuredContent }), ...(isError !== undefined && { isError }) };
+  } catch (err) {
+    return toolError(err instanceof Error ? err.message : String(err));
+  }
+}
+
+// --- JSON-RPC ---------------------------------------------------------------
+
+type Id = string | number;
+type Message = { jsonrpc: "2.0"; id?: Id; method?: string; params?: Record<string, unknown>; result?: unknown; error?: unknown };
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const isId = (v: unknown): v is Id => typeof v === "string" || (typeof v === "number" && Number.isInteger(v));
+const onlyKeys = (o: Record<string, unknown>, keys: string[]) => Object.keys(o).every((k) => keys.includes(k));
+
+/** Whether a value is one JSON-RPC 2.0 message: a request, a notification, a result or an error. */
+function isMessage(m: unknown): m is Message {
+  if (!isObject(m) || m.jsonrpc !== "2.0") return false;
+  const paramsOk = m.params === undefined || isObject(m.params);
+  if (typeof m.method === "string") {
+    if ("id" in m) return isId(m.id) && paramsOk && onlyKeys(m, ["jsonrpc", "id", "method", "params"]);
+    return paramsOk && onlyKeys(m, ["jsonrpc", "method", "params"]);
+  }
+  if (!isId(m.id)) return false;
+  if ("result" in m) return isObject(m.result) && onlyKeys(m, ["jsonrpc", "id", "result"]);
+  if ("error" in m) return isObject(m.error) && Number.isInteger(m.error.code) && typeof m.error.message === "string" && onlyKeys(m, ["jsonrpc", "id", "error"]);
+  return false;
+}
+const isRequest = (m: Message): m is Message & { id: Id; method: string } => typeof m.method === "string" && "id" in m;
+
+// The request shapes the SDK checked. A failure answers -32603 with zod's issue list, as before.
+const InitializeRequest = z.object({
+  method: z.literal("initialize"),
+  params: z.looseObject({
+    protocolVersion: z.string(),
+    capabilities: z.looseObject({}),
+    clientInfo: z.looseObject({ name: z.string(), version: z.string() }),
+  }),
+});
+const CallToolRequest = z.object({
+  method: z.literal("tools/call"),
+  params: z.looseObject({ name: z.string(), arguments: z.record(z.string(), z.unknown()).optional() }),
+});
+const isInitializeRequest = (m: Message) => isRequest(m) && InitializeRequest.safeParse(m).success;
+
+const answer = (id: Id, result: unknown) => ({ result, jsonrpc: "2.0" as const, id });
+const failure = (id: Id, code: number, message: string) => ({ jsonrpc: "2.0" as const, id, error: { code, message } });
+
+/** Answers one request. Methods other than these four are not found. */
+export async function handleRequest(request: Message & { id: Id; method: string }, tools: Tool[]) {
+  switch (request.method) {
+    case "initialize": {
+      const p = InitializeRequest.safeParse(request);
+      if (!p.success) return failure(request.id, -32603, p.error.message);
+      const asked = p.data.params.protocolVersion;
+      return answer(request.id, {
+        protocolVersion: SUPPORTED_PROTOCOL_VERSIONS.includes(asked) ? asked : LATEST_PROTOCOL_VERSION,
+        capabilities: { tools: { listChanged: true } },
+        serverInfo: { name: MCP_SERVER_NAME, version: MCP_SERVER_VERSION },
+        instructions: INSTRUCTIONS,
+      });
+    }
+    case "ping":
+      return answer(request.id, {});
+    case "tools/list":
+      return answer(request.id, { tools: listTools(tools) });
+    case "tools/call": {
+      const p = CallToolRequest.safeParse(request);
+      if (!p.success) return failure(request.id, -32603, p.error.message);
+      return answer(request.id, await callTool(tools, p.data.params.name, p.data.params.arguments));
+    }
+    default:
+      return failure(request.id, -32601, "Method not found");
+  }
+}
+
+// An HTTP-level refusal: a JSON-RPC error without an id, thrown so app.onError returns it as it is.
+function refuse(status: 400 | 406 | 415, code: number, message: string, data?: string): never {
+  const error = data === undefined ? { code, message } : { code, message, data };
+  throw new HTTPException(status, { res: Response.json({ jsonrpc: "2.0", error, id: null }, { status }) });
 }
 
 /**
@@ -265,7 +401,7 @@ export function mcpHandler(app: { request: (path: string, init?: RequestInit) =>
   return async (c: Context<AppEnv>) => {
     // Stateless means POST only: there is no session to resume over GET/SSE
     // and nothing to DELETE. Answer the way the MCP spec suggests (405 +
-    // JSON-RPC error) instead of letting the transport open a stream.
+    // JSON-RPC error) instead of opening a stream.
     if (c.req.method !== "POST") {
       return c.json(
         {
@@ -278,22 +414,40 @@ export function mcpHandler(app: { request: (path: string, init?: RequestInit) =>
       );
     }
 
-    const authorization = c.req.header("Authorization") ?? "";
-    const dispatch: Dispatch = async (path) =>
-      app.request(path, { headers: { Authorization: authorization } });
-
-    const server = buildMcpServer(dispatch);
-    const transport = new StreamableHTTPTransport({
-      sessionIdGenerator: undefined, // stateless: no session id, no resumption
-      enableJsonResponse: true, // one JSON body per POST, no SSE stream to keep open
-    });
-    await server.connect(transport);
-    try {
-      return (await transport.handleRequest(c)) ?? c.body(null, 204);
-    } finally {
-      // Safe here only because enableJsonResponse makes handleRequest resolve
-      // with the complete body; with SSE the stream would still be writing.
-      await server.close().catch(() => {});
+    const accept = c.req.header("Accept") ?? "*/*";
+    if (!accept.includes("application/json") && !accept.includes("text/event-stream") && !accept.includes("*/*")) {
+      refuse(406, -32000, "Not Acceptable: Client must accept application/json or text/event-stream");
     }
+    if (!c.req.header("Content-Type")?.includes("application/json")) {
+      refuse(415, -32000, "Unsupported Media Type: Content-Type must be application/json");
+    }
+    let raw: unknown;
+    try {
+      raw = await c.req.json();
+    } catch (err) {
+      refuse(400, -32700, "Parse error", String(err));
+    }
+    const messages = Array.isArray(raw) ? raw : [raw];
+    if (!messages.every(isMessage)) refuse(400, -32700, "Parse error", "Not a JSON-RPC 2.0 message.");
+
+    if (messages.some(isInitializeRequest)) {
+      if (messages.length > 1) refuse(400, -32600, "Invalid Request: Only one initialization request is allowed");
+    } else {
+      // The header may list several versions; the last one counts.
+      const header = c.req.header("mcp-protocol-version");
+      const version = header ? header.split(",").map((v) => v.trim()).pop()! : DEFAULT_PROTOCOL_VERSION;
+      if (!SUPPORTED_PROTOCOL_VERSIONS.includes(version)) {
+        refuse(400, -32000, `Bad Request: Unsupported protocol version (supported versions: ${SUPPORTED_PROTOCOL_VERSIONS.join(", ")})`);
+      }
+    }
+
+    // Notifications and client responses need no answer.
+    const requests = messages.filter(isRequest);
+    if (requests.length === 0) return c.body(null, 202, { "Content-Type": "application/json" });
+
+    const authorization = c.req.header("Authorization") ?? "";
+    const tools = buildTools(async (path) => app.request(path, { headers: { Authorization: authorization } }));
+    const answers = await Promise.all(requests.map((r) => handleRequest(r, tools)));
+    return c.json(answers.length === 1 ? answers[0] : answers);
   };
 }

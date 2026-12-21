@@ -1,9 +1,9 @@
 // Readiness probe behind GET /v4/health (issue Laixer/FunderMaps#1014).
 //
 // Two health endpoints, on purpose:
-//   /health     — liveness, no dependencies. DigitalOcean's probes hit it
-//                 container-direct (the /v4 ingress rule never routes it to
-//                 the public internet). It must not fail on a database blip,
+//   /health     — liveness, no dependencies. The deployment's own probes hit
+//                 it container-direct (the front only routes /v4, so it is
+//                 never on the public internet). It must not fail on a database blip,
 //                 or the platform restarts a perfectly good process.
 //   /v4/health  — readiness, public, unauthenticated. Answers the question
 //                 consumers (NWWI, banks) actually have — "can the webservice

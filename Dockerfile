@@ -5,9 +5,7 @@
 #   docker build -t fundermaps-webservice .
 #   docker run --rm -p 8080:8080 --env-file .env fundermaps-webservice
 #
-# Not used by DigitalOcean App Platform (webservice-prod/-staging have no
-# dockerfile_path and build with buildpacks); this is the portable image for
-# the v5 hosting move.
+# This is the image production and staging run.
 
 ARG BUN_VERSION=1.3
 FROM oven/bun:${BUN_VERSION}-slim AS deps
