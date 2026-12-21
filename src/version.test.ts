@@ -24,7 +24,7 @@ beforeEach(() => {
   queryQueue = [];
   fail = false;
   calls = 0;
-  // mcp.test.ts swaps the lookup for a stub for the whole process; when it runs first, put the real one back.
+  // A suite may swap the lookup for a stub for the whole process; when one ran first, put the real one back.
   setVersionLoader(loadVersion);
   resetVersionCache();
 });
