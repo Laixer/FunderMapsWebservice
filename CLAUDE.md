@@ -17,7 +17,7 @@ bun run typecheck    # tsc --noEmit
 
 ## Architecture
 
-3 dependencies: `hono`, `postgres`, `zod`. The MCP endpoint speaks the protocol itself (no MCP packages). No ORM — raw SQL via postgres.js tagged templates. Object storage goes through Bun's built-in `S3Client` (presign only, no SDK).
+3 dependencies: `hono`, `postgres`, `zod`. No ORM — raw SQL via postgres.js tagged templates. Object storage goes through Bun's built-in `S3Client` (presign only, no SDK).
 
 ### Request Flow
 
@@ -33,13 +33,9 @@ Request → Extract API key (2 methods) → Validate key in DB (60s cache) → R
 - `GET /v4/product/facade_scan/:id` / `GET /v4/product/foundation-research/:id` — latest research outcome within 3 y / 5 y (issue Laixer/FunderMaps#1003), plus an optional `resource` (signed 1 h link to the attest, a document of at most two pages; issues Laixer/FunderMapsApi#140, Laixer/FunderMapsStudio#163 — see "Source document link")
 - `GET /v4/product/statistics/:id` — neighborhood statistics (9 parallel queries)
 - `GET /v4/usage` — per-tenant request count stats (daily/monthly/total)
-- `POST /v4/mcp` — MCP server (Streamable HTTP, stateless, JSON responses) exposing every product route as a tool plus a free `find_building` address lookup; see `src/mcp.ts`
+- `DELETE /v4/watch/:id` — an organization ends the change notices for one address early (issue Laixer/FunderMapsStudio#30; API.md §9). The ONE write besides the usage record, and it goes through one database function, `application.close_watch(organization, identifier, building)` (SECURITY DEFINER, FunderMapsWorker migration `20261210_004`): this service's role may execute it and has no right on the watch tables. Never billed (no `trackerMiddleware`), no rate limit, idempotent. While the function is missing it answers 503 `watch_unavailable`. See `src/routes/watch.ts`
 - `GET /v4/health` — public readiness check (issue Laixer/FunderMaps#1014): `SELECT 1` through the pool, 2 s timeout, verdict cached 5 s; 200 `{ status: "ok" }` or 503 `service_unavailable`; unauthenticated, never tracked. See `src/health.ts`
 - `GET /health` — liveness for the deployment's own probes only (container-direct; the front only routes `/v4`). Dependency-free on purpose: must not fail on a DB blip
-
-### MCP endpoint
-
-`POST /v4/mcp` (`src/mcp.ts`) answers JSON-RPC itself: `initialize`, `ping`, `tools/list`, `tools/call`, with the Streamable HTTP rules for a stateless JSON server (no session id; Accept, Content-Type and `mcp-protocol-version` checked; batches; notifications → 202; non-POST → 405). `authMiddleware` runs on the route so an unauthenticated caller gets the normal JSON 401. Each product tool **dispatches in-process** via `app.request("/v4/product/…/:id", { Authorization })` with the caller's own bearer — no duplicated SQL, and auth (60s cache hit), `rateLimit`, the product query and `trackerMiddleware` all run exactly as for a REST call, so billing is identical. Tool results: 200 → body as text + `structuredContent`; non-200 → `isError` with the route's `{ code, message }` (plus `Retry-After` on 429). `find_building` (postal code + house number → `geocoder.address` rows, indexed on `postal_code`) is the only SQL the file owns and is deliberately untracked. Tool catalogue and paths are pinned by `mcp.test.ts`; adding a product route means adding a row to `PRODUCT_TOOLS`.
 
 Each `/v4/product/*` route is wrapped in a `rateLimit(<trackerName>)` middleware that enforces a per-(organization, product) calendar-window limit from `application.organization_rate_limit`, shared by all of the organization's keys, counted from `application.product_tracker_count` (kept per UTC day by a trigger on `product_tracker`, so a check reads at most 31 rows). The unit is **billable events** (post-dedup `product_tracker` rows), not raw requests — same unit we bill on. Absent config row = unlimited. Overage returns 429 + `Retry-After` and emits a one-line JSON `rate_limit_exceeded` log for monitoring. See `src/rate-limit.ts` and issue #8.
 
@@ -99,6 +95,8 @@ A restart, failover or maintenance of the database makes it unreachable for seco
 
 After-response middleware inserts into `application.product_tracker` with 24-hour deduplication per (organization_id, product, building_id). Dedup is keyed on the resolved BAG id so that case/whitespace variants of the same identifier can't produce multiple billable rows in a 24h window. The `identifier` column preserves the raw client-supplied id for observability. Tracking failures are silently caught — never break the response.
 
+A statistics request by neighbourhood id (`BU*`) has no building to be tracked under. `src/neighborhood-usage.ts` records it in a table of its own, `application.product_tracker_neighborhood`: one row per (organization_id, product, neighborhood_id) per 24 hours, the same dedup rule. It is a separate count, kept for reporting: it does not feed `application.product_tracker`, and only this module names the table. The write is started once the handler has its answer and is not awaited; a failure is caught and logged once a minute at most, while the table does not exist (a release ahead of the database change) the write is skipped for a minute at a time, and with 16 writes still under way a new one is dropped.
+
 ### Key Database Tables/Views
 
 - `data.model_risk_static` — main analysis view. Keyed by `building_id` (BAG, e.g. `NL.IMBAG.PAND.*`). Since the area rekey (FunderMapsWorker#158) `neighborhood_id` holds the CBS `BU*` code: the rule is that the field called id holds the official code, and a second field is a temporary twin. The analysis response returns it unchanged as `neighborhoodId`; `neighborhoodCode` is the twin (same value, still a primary-key lookup of `external_id` on `geocoder.neighborhood`) and goes in the next API version. Before `external_id` is dropped from the area tables, `neighborhoodCode` must become the row's own `neighborhood_id` and `resolveNeighborhood` must look up `id`.
@@ -106,6 +104,7 @@ After-response middleware inserts into `application.product_tracker` with 24-hou
 - `application.auth_key` — legacy API keys (SHA-256 hex hash of plaintext; `key_hash` + `user_id`; `last_used` bumped fire-and-forget on cache miss)
 - `auth.apikey` — Better Auth plugin API keys (SHA-256 base64url-no-padding hash; `key` + `reference_id` (=user_id); `last_request` + `request_count` bumped on cache miss)
 - `application.product_tracker` — usage tracking. `building_id` stores the resolved BAG id (typed `geocoder.geocoder_id`, FK to `geocoder.building.external_id`); `identifier` preserves the raw client-supplied id.
+- `application.product_tracker_neighborhood` — the usage record for requests by neighbourhood id. `neighborhood_id` is the CBS code as text (no FK: CBS replaces neighbourhoods); `identifier` preserves the raw client-supplied id. This service may INSERT and SELECT.
 - `geocoder.building` — keyed by `external_id`, the BAG pand id; the table has no `id` column
 - `geocoder.neighborhood/district/municipality/state` — `id` is the CBS code (`BU*`, `WK*`, `GM*`, `PV*`) since the area rekey; `external_id` holds the same value (a twin, to be dropped later) and `legacy_id` the id of before
 
@@ -135,8 +134,8 @@ src/
 ├── risk.ts         # Pure overallRisk computation for /v4/product/light
 ├── health.ts       # Readiness probe for /v4/health: cached, timeout-bounded SELECT 1
 ├── tracker.ts      # After-response product tracking middleware
+├── neighborhood-usage.ts  # Usage record for requests by neighbourhood id (own table; not awaited, never fails a response)
 ├── version.ts      # Delivery stamp on /v4/product/*: modelVersion + calculatedAt (body on 200 objects) + X-FunderMaps-Version header; 60 s cache, fail-soft (#47)
-├── mcp.ts          # POST /v4/mcp — MCP server; tools dispatch in-process to the product routes
 └── routes/
     ├── product.ts  # analysis/risk/light + facade_scan/foundation-research + statistics endpoints
     ├── health.ts   # GET /v4/health — 200 ok / 503 service_unavailable
