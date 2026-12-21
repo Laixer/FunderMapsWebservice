@@ -39,7 +39,7 @@ mock.module("../db.ts", () => ({
 const { createDocumentLinker } = await import("../document.ts");
 mock.module("../document.ts", () => ({
   sourceDocumentResource: createDocumentLinker({
-    endpoint: "https://ams3.digitaloceanspaces.com",
+    endpoint: "https://s3.example.com",
     region: "us-east-1",
     bucket: "fundermaps",
     accessKeyId: "AKIATEST",
@@ -449,6 +449,18 @@ describe("research endpoints — source document `resource` (#140)", () => {
     contractor: "Bureau X",
     facadeScanRisk: null,
   };
+
+  // Studio #27: a private rapportage only for a key of the organisation that owns it; without a tenant, shared only.
+  test("the research query serves a private rapportage only to its owner's key", async () => {
+    for (const path of [`/foundation-research/${BAG}`, `/facade_scan/${BAG}`]) {
+      queryRows = [RESEARCH_ROW];
+      await product.request(path);
+      expect(capturedQuery).toContain("AND (i.access_policy IS DISTINCT FROM 'private' OR i.data_owner_organization_id = ");
+      expect(capturedQuery).toContain("::uuid)");
+      // no auth context here, so no tenant: the owner test compares with NULL and only shared rows pass
+      expect(capturedValues).toContain(null);
+    }
+  });
 
   test("the research query selects document_file", async () => {
     queryRows = [RESEARCH_ROW];

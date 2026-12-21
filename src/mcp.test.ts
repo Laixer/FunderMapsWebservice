@@ -1,10 +1,8 @@
 import { describe, test, expect, mock, beforeEach } from "bun:test";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 
 // Two layers under test:
 //  1. The MCP server itself (tool catalogue, dispatch paths, result shaping)
-//     — driven through the SDK Client over an in-memory transport with a stub
+//     — driven through buildTools / listTools / callTool with a stub
 //     `dispatch`, so no HTTP and no DB.
 //  2. The /v4/mcp HTTP wiring in index.ts — auth gate, Streamable HTTP
 //     handshake, and the in-process round trip into a real product route.
@@ -26,7 +24,7 @@ mock.module("./db.ts", () => ({
   ),
 }));
 
-const { buildMcpServer, PRODUCT_TOOLS, toToolResult, findBuilding } = await import("./mcp.ts");
+const { buildTools, listTools, callTool, PRODUCT_TOOLS, toToolResult, findBuilding } = await import("./mcp.ts");
 const { app } = await import("./index.ts");
 // The delivery stamp (#47) would read db.sql and consume a row from the
 // ordered queue below; it has its own suite (version.test.ts).
@@ -40,13 +38,15 @@ beforeEach(() => {
 
 const BAG = "NL.IMBAG.PAND.0599100000654061";
 
-async function clientFor(dispatch: (path: string) => Promise<Response>) {
-  const server = buildMcpServer(dispatch);
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  await server.connect(serverTransport);
-  const client = new Client({ name: "test", version: "0" });
-  await client.connect(clientTransport);
-  return { client, server };
+// The catalogue bound to a stub dispatch, with the two calls a client makes.
+function clientFor(dispatch: (path: string) => Promise<Response>) {
+  const tools = buildTools(dispatch);
+  return {
+    client: {
+      listTools: async () => ({ tools: listTools(tools) }),
+      callTool: async ({ name, arguments: args }: { name: string; arguments?: Record<string, unknown> }) => callTool(tools, name, args),
+    },
+  };
 }
 
 describe("MCP server — tool catalogue", () => {
