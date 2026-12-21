@@ -6,7 +6,7 @@ import { describe, test, expect, mock, beforeEach } from "bun:test";
 // contract that consumers' monitors key on (200 { status: "ok" } /
 // 503 { code, message }, never cached at the edge, never billed).
 //
-// db.sql is mocked the same way product.test.ts / mcp.test.ts do it; the
+// db.sql is mocked the same way product.test.ts does it; the
 // mock must be installed before health.ts (→ db.ts) is imported.
 
 let sqlCalls: string[] = [];
@@ -187,5 +187,21 @@ describe("GET /v4/health wiring", () => {
     expect(await res.json()).toEqual({ status: "ok" });
     expect(sqlCalls).toEqual(["SELECT 1"]);
     expect(sqlCalls.some((q) => q.includes("product_tracker"))).toBe(false);
+  });
+});
+
+describe("unknown endpoints", () => {
+  test("/v4/mcp is no endpoint: 404 route_not_found with or without a key, no database call", async () => {
+    const asks: RequestInit[] = [
+      { method: "POST", body: "{}", headers: { "Content-Type": "application/json" } },
+      { method: "POST", body: "{}", headers: { "Content-Type": "application/json", Authorization: "Bearer fmsk.x" } },
+      { method: "GET" },
+    ];
+    for (const init of asks) {
+      const res = await app.request("/v4/mcp", init);
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({ code: "route_not_found", message: `Unknown endpoint: ${init.method} /v4/mcp` });
+    }
+    expect(sqlCalls).toEqual([]);
   });
 });

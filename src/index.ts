@@ -9,9 +9,9 @@ import { authMiddleware } from "./auth.ts";
 import { trackerMiddleware } from "./tracker.ts";
 import productRoutes from "./routes/product.ts";
 import usageRoutes from "./routes/usage.ts";
+import watchRoutes from "./routes/watch.ts";
 import { healthRoutes } from "./routes/health.ts";
 import { databaseReady } from "./health.ts";
-import { mcpHandler } from "./mcp.ts";
 import { versionMiddleware } from "./version.ts";
 import {
   DATABASE_RETRY_AFTER_SECONDS,
@@ -67,9 +67,8 @@ app.use("*", logger());
 app.use("*", secureHeaders());
 
 app.onError((err, c) => {
-  // A deliberate HTTP answer keeps its own status and body. The MCP handler
-  // (src/mcp.ts) throws one for a request it refuses, an unsupported protocol
-  // version among them, which once reached the client as a generic 500 (issue #44).
+  // A deliberate HTTP answer (an HTTPException from Hono or a middleware) keeps
+  // its own status and body instead of becoming a generic 500 (issue #44).
   if (err instanceof HTTPException) return err.getResponse();
   // The database dropped out from under the request (failover, maintenance):
   // not a bug in this request, so 503 with a retry hint rather than a 500.
@@ -111,11 +110,11 @@ app.route("/v4/product", productRoutes);
 app.use("/v4/usage/*", authMiddleware);
 app.route("/v4/usage", usageRoutes);
 
-// MCP endpoint (Streamable HTTP, stateless). Auth runs here so callers get the
-// same JSON 401 as every other route; billing/rate limits run inside the
-// in-process dispatch to the product routes — see src/mcp.ts.
-app.use("/v4/mcp", authMiddleware);
-app.all("/v4/mcp", mcpHandler(app));
+// Closing a watch (change notices, API.md §9). Authenticated like every other
+// route, but NOT behind trackerMiddleware: it is no product, so it leaves no
+// usage row and is never billed.
+app.use("/v4/watch/*", authMiddleware);
+app.route("/v4/watch", watchRoutes);
 
 app.notFound((c) =>
   errorJson(

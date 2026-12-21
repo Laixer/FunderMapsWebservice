@@ -100,6 +100,7 @@ export const RECOVERY_TYPE = [
   "pile_in_wall",
   "injection",
   "unknown",
+  "basement_box",
 ] as const;
 
 // Research-outcome endpoints (issue Laixer/FunderMaps#1003). The issue
