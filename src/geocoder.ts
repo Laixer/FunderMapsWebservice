@@ -137,7 +137,7 @@ export type NeighborhoodResolutionFailure =
   | "neighborhood_not_found";
 
 export type NeighborhoodResolution =
-  | { ok: true; neighborhoodId: string }
+  | { ok: true; neighborhoodId: string; buildingId?: string }
   | { ok: false; reason: NeighborhoodResolutionFailure };
 
 /**
@@ -147,14 +147,15 @@ export type NeighborhoodResolution =
  * it reads external_id, which holds the same value (read id instead before
  * that column is ever dropped).
  * For building identifiers, looks up via model_risk_static; a miss there is
- * classified like the product endpoints classify it.
+ * classified like the product endpoints classify it. `buildingId` is that
+ * building; a request by CBS code names none.
  */
 export async function resolveNeighborhood(input: string): Promise<NeighborhoodResolution> {
   const format = detectFormat(input);
 
   if (format === "cbs_neighborhood") {
     const rows = await sql`
-      SELECT id FROM geocoder.neighborhood WHERE external_id = ${input} LIMIT 1
+      SELECT id FROM geocoder.neighborhood WHERE external_id = ${input.replaceAll(" ", "").toUpperCase()} LIMIT 1
     `;
     const neighborhoodId = rows[0]?.id as string | undefined;
     if (!neighborhoodId) return { ok: false, reason: "neighborhood_not_found" };
@@ -180,5 +181,5 @@ export async function resolveNeighborhood(input: string): Promise<NeighborhoodRe
       reason: await classifyMissingBuildingData(building.externalId),
     };
   }
-  return { ok: true, neighborhoodId };
+  return { ok: true, neighborhoodId, buildingId: building.externalId };
 }
