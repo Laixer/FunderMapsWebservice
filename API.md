@@ -170,7 +170,7 @@ Enum values follow the [enum reference](#enum-reference).
 Every non-200 response has a consistent JSON body:
 
 ```json
-{ "code": "building_not_found", "message": "No data available for building 'NL.IMBAG.PAND.0599100000369041'." }
+{ "code": "building_not_found", "message": "Building 'NL.IMBAG.PAND.0599100000369041' is not a known BAG building." }
 ```
 
 `code` is a stable, machine-readable identifier — switch on it in your integration. `message` is human-readable and may be reworded without notice; don't parse it.
@@ -199,7 +199,7 @@ New codes may be added over time; treat any unlisted `code` on an error status g
 
 ### Rate limits
 
-Usage limits are set per organization and product, and shared by all of its API keys, as a number of billable events per calendar day or month (UTC). When a limit applies, every response to that product carries `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset` (seconds until the window resets); an exhausted limit returns `429 rate_limit_exceeded` with `Retry-After`. Repeated requests for the same building within 24 hours do not consume additional events.
+Usage limits are set per organization and product, and shared by all of its API keys, as a number of billable events per calendar day or month (UTC). When a limit applies, every response to that product carries `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset` (the moment the window resets, as a Unix timestamp in seconds); an exhausted limit returns `429 rate_limit_exceeded` with `Retry-After`. Repeated requests for the same building within 24 hours do not consume additional events.
 
 ## 6. Every known building carries a risk indication
 
