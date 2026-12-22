@@ -529,17 +529,7 @@ product.get("/statistics/:id", rateLimit("statistics3"), async (c) => {
   const id = c.req.param("id");
   const resolution = await resolveNeighborhood(id);
   if (!resolution.ok) return resolutionError(c, id, resolution.reason);
-  const neighborhoodId = resolution.neighborhoodId;
-
-  // Resolve municipality via neighborhood → district → municipality
-  const muniRows = await sql`
-    SELECT d.municipality_id
-    FROM geocoder.neighborhood n
-    JOIN geocoder.district d ON d.id = n.district_id
-    WHERE n.id = ${neighborhoodId}
-    LIMIT 1
-  `;
-  const municipalityId = muniRows[0]?.municipality_id ?? null;
+  const { neighborhoodId, buildingId } = resolution;
 
   const [
     foundationTypes,
@@ -584,34 +574,39 @@ product.get("/statistics/:id", rateLimit("statistics3"), async (c) => {
       FROM data.statistics_product_incidents
       WHERE neighborhood_id = ${neighborhoodId}
     `,
-    municipalityId
-      ? sql`
-          SELECT year, count
-          FROM data.statistics_product_incident_municipality
-          WHERE municipality_id = ${municipalityId}
-        `
-      : Promise.resolve([]),
+    sql`
+      SELECT year, count
+      FROM data.statistics_product_incident_municipality
+      WHERE municipality_id = (
+        SELECT d.municipality_id
+        FROM geocoder.neighborhood n
+        JOIN geocoder.district d ON d.id = n.district_id
+        WHERE n.id = ${neighborhoodId}
+      )
+    `,
     sql`
       SELECT year, count
       FROM data.statistics_product_inquiries
       WHERE neighborhood_id = ${neighborhoodId}
     `,
-    municipalityId
-      ? sql`
-          SELECT year, count
-          FROM data.statistics_product_inquiry_municipality
-          WHERE municipality_id = ${municipalityId}
-        `
-      : Promise.resolve([]),
+    sql`
+      SELECT year, count
+      FROM data.statistics_product_inquiry_municipality
+      WHERE municipality_id = (
+        SELECT d.municipality_id
+        FROM geocoder.neighborhood n
+        JOIN geocoder.district d ON d.id = n.district_id
+        WHERE n.id = ${neighborhoodId}
+      )
+    `,
   ]);
 
   // Track usage
-  const building = await resolveBuilding(id);
-  if (building.ok) {
+  if (buildingId) {
     c.set("tracker", {
       tenantId: c.get("tenantId"),
       product: "statistics3",
-      buildingId: building.externalId,
+      buildingId,
       identifier: id,
     });
   } else {
