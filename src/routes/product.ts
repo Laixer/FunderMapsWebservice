@@ -331,6 +331,10 @@ product.get("/light/:id", rateLimit("light3"), async (c) => {
 // document of the served record. Freshness follows the data window above —
 // no separate document-age rule — and the key is OMITTED (not null) when
 // the dossier has no document on file. See src/document.ts.
+// The attest only (FunderMapsStudio#163): a document is handed out when it
+// has at most two pages, counted in report.document_page_count. A longer one is
+// the complete research report, which is not part of these products; one that
+// has not been counted is not handed out either. Both research products.
 //
 // A PRIVATE rapportage (access_policy, Studio #27) is only ever served to a key of the organisation that owns its data
 // (data_owner_organization_id = the key's tenant); every other key gets the newest SHARED one, as if the private one
@@ -350,6 +354,7 @@ async function latestResearchOutcome(
       to_char(i.document_date, 'YYYY-MM-DD') AS "documentDate",
       to_char(i.document_date + make_interval(years => ${freshnessYears}), 'YYYY-MM-DD') AS "validUntil",
       i.document_file AS "documentFile",
+      (SELECT p.pages FROM report.document_page_count p WHERE p.document_file = i.document_file) AS "documentPages",
       s.facade_scan_risk::text AS "facadeScanRisk",
       CASE
         WHEN abs(s.settlement_speed) < 0.5 THEN 'nil'
@@ -439,9 +444,13 @@ async function researchNotFound(
   );
 }
 
-// Spread into the response: `{ resource }` when the record has a source
-// document, `{}` otherwise — so the key is absent rather than null.
-function withResource(documentFile: string | null) {
+// The longest document that is still the attest (FunderMapsStudio#163).
+export const ATTEST_MAX_PAGES = 2;
+
+// Spread into the response: `{ resource }` when the record's document is the
+// attest, `{}` otherwise — so the key is absent rather than null.
+function withResource(documentFile: string | null, pages: number | null) {
+  if (pages === null || pages === undefined || pages > ATTEST_MAX_PAGES) return {};
   const resource = sourceDocumentResource(documentFile);
   return resource ? { resource } : {};
 }
@@ -476,7 +485,7 @@ product.get("/facade_scan/:id", rateLimit("facade_scan4"), async (c) => {
     skewedPerpendicularFacade: row.skewedPerpendicularFacade,
     facadeCrack: row.facadeCrack,
     contractor: row.contractor,
-    ...withResource(row.documentFile),
+    ...withResource(row.documentFile, row.documentPages),
   });
 });
 
@@ -520,7 +529,8 @@ product.get(
       recoveryAdvised: row.recoveryAdvised,
       enforcementTerm: row.enforcementTerm,
       contractor: row.contractor,
-      ...withResource(row.documentFile),
+      // the attest only (#163): a full research report is never handed out
+      ...withResource(row.documentFile, row.documentPages),
     });
   },
 );
