@@ -331,6 +331,10 @@ product.get("/light/:id", rateLimit("light3"), async (c) => {
 // document of the served record. Freshness follows the data window above —
 // no separate document-age rule — and the key is OMITTED (not null) when
 // the dossier has no document on file. See src/document.ts.
+// Only `facade_scan` carries it: a facade scan's document is the statement
+// of its outcome. A foundation research's document is the complete research
+// report, which is not part of this product, so `foundation-research`
+// returns the outcome alone.
 //
 // A PRIVATE rapportage (access_policy, Studio #27) is only ever served to a key of the organisation that owns its data
 // (data_owner_organization_id = the key's tenant); every other key gets the newest SHARED one, as if the private one
@@ -520,7 +524,7 @@ product.get(
       recoveryAdvised: row.recoveryAdvised,
       enforcementTerm: row.enforcementTerm,
       contractor: row.contractor,
-      ...withResource(row.documentFile),
+      // no `resource`: the outcome only, never the research report itself
     });
   },
 );
