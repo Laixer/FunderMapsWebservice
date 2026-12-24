@@ -12,11 +12,12 @@
 // other way round — reliability first, issue #985 — so a more reliable
 // lower letter could hide a less reliable higher one.)
 //
-// The unclassified risk has no reliability column of its own in the
-// model. It is not a guess: the model sets it from research on the
-// building, from a QuickScan, from a recovery, or carries it over from
-// the same block, and records which (`unclassified_source`). That
-// source decides its reliability here — see unclassifiedReliability.
+// The unclassified risk is not a guess: the model sets it from research on
+// the building, from a QuickScan, from a recovery, or carries it over from
+// the same block, and records which (`unclassified_source`). Models from
+// 2027.1 on also say how reliable it is (`unclassified_risk_reliability`):
+// that counts. For a model without it the source decides — see
+// unclassifiedReliability.
 //
 // Override: if any recovery_type is known for this building (i.e. the
 // foundation has been restored), overall_risk is A regardless of the
