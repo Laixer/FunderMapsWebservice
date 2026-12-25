@@ -223,8 +223,13 @@ product.get("/risk/:id", rateLimit("risk3"), async (c) => {
 // (issue #985). overallRisk + overallRiskReliability are derived from
 // the three component risks plus the unclassified risk: the worst
 // letter wins (src/risk.ts). The unclassified risk enters with the
-// reliability its source implies, read from the source view beside the
-// model view; recoveryType overrides them to A,established.
+// reliability the model gives it, else the one its source implies, both read
+// from the source view beside the model view; recoveryType overrides them to
+// A,established.
+// The model's own reliability is a column that only models from 2027.1 on
+// have, and that the source view only has once such a model was the default.
+// Read by name, a view without it would fail every call; read from the row as
+// JSON it is null there.
 // The component risks and restoration costs are inputs only, never
 // returned — the response is the single verdict (issue #1010).
 product.get("/light/:id", rateLimit("light3"), async (c) => {
@@ -243,6 +248,7 @@ product.get("/light/:id", rateLimit("light3"), async (c) => {
       m.dewatering_depth_risk_reliability AS "dewateringDepthRiskReliability",
       m.unclassified_risk     AS "unclassifiedRisk",
       s.unclassified_source   AS "unclassifiedSource",
+      to_jsonb(s) ->> 'unclassified_risk_reliability' AS "unclassifiedRiskReliability",
       m.recovery_type         AS "recoveryType"
     FROM data.model_risk_static m
     LEFT JOIN data.model_risk_static_source s ON s.building_id = m.building_id
@@ -267,12 +273,13 @@ product.get("/light/:id", rateLimit("light3"), async (c) => {
     dewateringDepthRiskReliability: Reliability | null;
     unclassifiedRisk: Risk | null;
     unclassifiedSource: string | null;
+    unclassifiedRiskReliability: Reliability | null;
     recoveryType: RecoveryType | null;
   };
 
-  // unclassified_risk carries no reliability pair in the model. It is a
-  // class from research, a QuickScan, a recovery or the block, and its
-  // source says which: that decides the reliability it enters with.
+  // unclassified_risk is a class from research, a QuickScan, a recovery or the
+  // block. Models from 2027.1 on say themselves how reliable it is; without
+  // that, its source decides.
   const overall = computeOverallRisk(
     [
       { risk: row.drystandRisk, reliability: row.drystandRiskReliability },
@@ -280,7 +287,7 @@ product.get("/light/:id", rateLimit("light3"), async (c) => {
       { risk: row.dewateringDepthRisk, reliability: row.dewateringDepthRiskReliability },
       {
         risk: row.unclassifiedRisk,
-        reliability: unclassifiedReliability(row.unclassifiedSource),
+        reliability: row.unclassifiedRiskReliability ?? unclassifiedReliability(row.unclassifiedSource),
       },
     ],
     row.recoveryType,

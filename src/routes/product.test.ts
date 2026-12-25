@@ -362,6 +362,42 @@ describe("GET /light/:id", () => {
     });
   });
 
+  test("the reliability the model gives the unclassified risk goes before its source", async () => {
+    expect(
+      await light({
+        ...NO_RECOVERY,
+        unclassifiedRisk: "d",
+        unclassifiedSource: "quickscan",
+        unclassifiedRiskReliability: "indicative",
+      }),
+    ).toEqual({ overallRisk: "d", overallRiskReliability: "indicative" });
+    expect(
+      await light({
+        ...NO_RECOVERY,
+        unclassifiedRisk: "d",
+        unclassifiedSource: "research_bound",
+        unclassifiedRiskReliability: "established",
+      }),
+    ).toEqual({ overallRisk: "d", overallRiskReliability: "established" });
+  });
+
+  test("a model without that reliability (null): the source decides, as before", async () => {
+    expect(
+      await light({
+        ...NO_RECOVERY,
+        unclassifiedRisk: "d",
+        unclassifiedSource: "quickscan",
+        unclassifiedRiskReliability: null,
+      }),
+    ).toEqual({ overallRisk: "d", overallRiskReliability: "established" });
+  });
+
+  test("that reliability is never read as a column: the source view of an older model has none", async () => {
+    await light(NO_RECOVERY);
+    expect(capturedQuery).toContain("to_jsonb(s) ->> 'unclassified_risk_reliability'");
+    expect(capturedQuery).not.toContain("s.unclassified_risk_reliability");
+  });
+
   test("a better unclassified risk does not lower the answer", async () => {
     expect(await light({ ...NO_RECOVERY, unclassifiedRisk: "a", unclassifiedSource: "research" })).toEqual({
       overallRisk: "c",
