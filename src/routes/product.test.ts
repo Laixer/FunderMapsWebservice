@@ -287,6 +287,50 @@ describe("GET /analysis/:id — neighborhoodId and its twin neighborhoodCode", (
   });
 });
 
+// Laixer/FunderMapsStudio#28: a building can have several damage causes. The
+// product returns the model's own list next to the single value, and never
+// looks one up on a report's sample.
+describe("GET /analysis/:id — damageCauses, the list next to damageCause", () => {
+  test("returns the list as the row holds it, the main cause first", async () => {
+    queryRows = [{ buildingId: BAG, damageCause: "drystand", damageCauses: ["drystand", "negative_cling"] }];
+    const res = await product.request(`/analysis/${BAG}`);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body.damageCause).toBe("drystand");
+    expect(body.damageCauses).toEqual(["drystand", "negative_cling"]);
+  });
+
+  test("a building without a cause has an empty list, not null and not a missing key", async () => {
+    queryRows = [{ buildingId: BAG, damageCause: null, damageCauses: [] }];
+    const body = (await (await product.request(`/analysis/${BAG}`)).json()) as Record<string, unknown>;
+    expect(body.damageCause).toBeNull();
+    expect(body.damageCauses).toEqual([]);
+  });
+
+  test("selects the list from the model's own record, with the single cause as what it holds today", async () => {
+    queryRows = [{ buildingId: BAG }];
+    await product.request(`/analysis/${BAG}`);
+    expect(capturedQuery).toContain('AS "damageCause"');
+    expect(capturedQuery).toContain('AS "damageCauses"');
+    expect(capturedQuery).toContain("to_jsonb(m) -> 'damage_cause_list'");
+    expect(capturedQuery).toContain("jsonb_build_array(m.damage_cause)");
+    expect(capturedQuery).toContain("FROM data.model_risk_static m");
+  });
+
+  test("never reads a report's sample for it", async () => {
+    queryRows = [{ buildingId: BAG }];
+    await product.request(`/analysis/${BAG}`);
+    expect(capturedQuery).not.toContain("inquiry_sample");
+    expect(capturedQuery).not.toContain("report.");
+  });
+
+  test("risk, the subset for valuation chains, does not carry it", async () => {
+    queryRows = [{ buildingId: BAG }];
+    await product.request(`/risk/${BAG}`);
+    expect(capturedQuery).not.toContain("damageCause");
+  });
+});
+
 // Issue Laixer/FunderMaps#1010: /light is the single verdict and nothing
 // else. restorationCosts and drystandRisk were dropped from the response;
 // the component risks stay in the SQL only as computeOverallRisk inputs.
