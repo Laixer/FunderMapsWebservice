@@ -42,11 +42,14 @@ const cases: { input: string; expected: IdFormat; why: string }[] = [
   { input: "BU012345678", expected: "unknown", why: "BU code one digit long" },
   { input: "WK0123", expected: "unknown", why: "CBS district intentionally not supported" },
   { input: "GM0123", expected: "unknown", why: "CBS municipality intentionally not supported" },
+  { input: "NL.IMBAG.PAND.034410000000001", expected: "unknown", why: "PAND id one digit short" },
+  { input: "NL.IMBAG.PAND.03441000000000012", expected: "unknown", why: "PAND id one digit long" },
+  { input: "NL.IMBAG.PAND.abc", expected: "unknown", why: "PAND prefix without a number" },
+  { input: "NL.IMBAG.NUMMERAANDUIDING.034420000000001", expected: "unknown", why: "prefixed address id one digit short" },
   { input: "1234300000000001", expected: "unknown", why: "16 digits but unrecognised middle pair (30)" },
 
   // Control characters (incl. NUL) must be rejected. A NUL after a PAND/
-  // NUMMERAANDUIDING prefix would otherwise pass the startsWith() branch and
-  // reach Postgres as a bind param, raising `invalid byte sequence for encoding
+  // NUMMERAANDUIDING prefix would otherwise reach Postgres as a bind param, raising `invalid byte sequence for encoding
   // "UTF8": 0x00` → unhandled 500. Found via input fuzzing (2026-06-04).
   { input: "NL.IMBAG.PAND." + String.fromCharCode(0) + "0344100000000001", expected: "unknown", why: "NUL after PAND prefix (would 500 pre-fix)" },
   { input: "NL.IMBAG.PAND.0344100000000001" + String.fromCharCode(0), expected: "unknown", why: "trailing NUL on a PAND id" },
