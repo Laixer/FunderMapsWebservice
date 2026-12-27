@@ -46,7 +46,7 @@ mock.module("../db.ts", () => ({
       return Promise.resolve(knownNeighborhoods.has(id) ? [{ id }] : []);
     }
     if (text.includes("FROM data.model_risk_static")) return Promise.resolve([{ neighborhood_id: "BU03630000" }]);
-    if (text.includes("JOIN geocoder.district")) return Promise.resolve([{ municipality_id: "GM0363" }]);
+    if (text.includes("FROM geocoder.address")) return Promise.resolve([{ building_id: PAND }]);
     if (text.includes("data.statistics_product_foundation_type") && statisticsBroken) {
       return Promise.reject(new Error("made-up failure of a statistics read"));
     }
@@ -136,6 +136,18 @@ describe("GET /statistics/:id by neighbourhood id", () => {
     await neighborhoodUsageSettled();
     expect(neighborhoodRows()).toHaveLength(0);
     expect(buildingRows()).toHaveLength(0);
+  });
+
+  test("the code in lower case or with spaces is the same neighbourhood; the record keeps the spelling sent", async () => {
+    const good = await (await appFor(ORG).request(`/statistics/${BU}`)).text();
+    for (const sent of ["bu03630000", "BU 0363 0000"]) {
+      statements = [];
+      const res = await appFor(ORG).request(`/statistics/${encodeURIComponent(sent)}`);
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe(good);
+      await neighborhoodUsageSettled();
+      expect(neighborhoodRows()[0]!.values.slice(2, 4)).toEqual([BU, sent]);
+    }
   });
 
   test("an identifier in no known form is a 404 and leaves no row", async () => {
@@ -247,6 +259,13 @@ describe("GET /statistics/:id by building id", () => {
       `),
     );
     expect(buildingRows()[0]!.values).toEqual([ORG, "statistics3", PAND, PAND, ORG, "statistics3", PAND]);
+  });
+
+  test("by address id: the address is looked up once, and the row names its building", async () => {
+    const res = await appFor(ORG).request("/statistics/0599200000123456");
+    expect(res.status).toBe(200);
+    expect(statements.filter((s) => s.text.includes("FROM geocoder.address"))).toHaveLength(1);
+    expect(buildingRows()[0]!.values.slice(0, 4)).toEqual([ORG, "statistics3", PAND, "0599200000123456"]);
   });
 });
 
