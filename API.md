@@ -27,6 +27,8 @@ The previous version, `/api/v3`, was switched off on 2026-08-29 and now returns 
 
 Billing counts **billable events**: one event per (product, building) per 24 hours, regardless of how often you request it. Per-product usage limits may apply to your key; see [rate limits](#5-error-responses).
 
+`GET /v4/usage` returns `{ "daily": [{ "date", "count" }], "monthly": [{ "month", "count" }], "total" }`: UTC days and months, each as the ISO-8601 moment it starts; a day or month without events is left out.
+
 ### Accepted `{id}` formats
 
 | Endpoint | Accepted formats |
