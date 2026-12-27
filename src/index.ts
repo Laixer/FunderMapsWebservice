@@ -7,6 +7,7 @@ import { env } from "./config.ts";
 import { sql } from "./db.ts";
 import { authMiddleware } from "./auth.ts";
 import { trackerMiddleware } from "./tracker.ts";
+import { neighborhoodUsageSettled } from "./neighborhood-usage.ts";
 import productRoutes from "./routes/product.ts";
 import usageRoutes from "./routes/usage.ts";
 import watchRoutes from "./routes/watch.ts";
@@ -19,22 +20,6 @@ import {
   isDatabaseUnavailable,
   logDatabaseUnavailable,
 } from "./db-errors.ts";
-
-const shutdown = async () => {
-  console.log("Shutting down...");
-  await sql.end({ timeout: 5 });
-  process.exit(0);
-};
-
-process.on("SIGTERM", shutdown);
-process.on("SIGINT", shutdown);
-
-// A database blip must not take the process down — see src/db-errors.ts.
-// Only when running as the server: tests import this module and keep the
-// test runner's own unhandled-rejection reporting.
-if (import.meta.main) {
-  process.on("unhandledRejection", (reason) => handleUnhandledRejection(reason));
-}
 
 export type AppEnv = {
   Variables: {
@@ -125,7 +110,21 @@ app.notFound((c) =>
   ),
 );
 
-export default {
-  port: env.PORT,
-  fetch: app.fetch,
-};
+// Only when running as the server; tests import `app`.
+if (import.meta.main) {
+  // A database blip must not take the process down — see src/db-errors.ts.
+  process.on("unhandledRejection", (reason) => handleUnhandledRejection(reason));
+
+  const server = Bun.serve({ port: env.PORT, fetch: app.fetch });
+
+  // First no new requests, then the ones under way (their answer and their usage row), and only then the database.
+  // Bounded: Docker kills a container 10 s after a plain stop.
+  const shutdown = async () => {
+    console.log("Shutting down...");
+    await Promise.race([server.stop().then(neighborhoodUsageSettled), Bun.sleep(8000)]);
+    await sql.end({ timeout: 1 });
+    process.exit(0);
+  };
+  process.once("SIGTERM", shutdown);
+  process.once("SIGINT", shutdown);
+}
