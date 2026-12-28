@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 
 process.env.DATABASE_URL ??= "postgres://test@localhost:5432/test";
 
-const { trackerFailureLine } = await import("./tracker.ts");
+const { trackerFailureLine, usageKey } = await import("./tracker.ts");
 
 describe("a usage row that could not be written", () => {
   test("the line names the product and the database error code", () => {
@@ -15,6 +15,14 @@ describe("a usage row that could not be written", () => {
     for (const err of [new Error("connection ended"), null, undefined, "boom", { code: 42 }, { code: "not a code; drop" }]) {
       expect(trackerFailureLine("risk3", err)).toBe("usage row not written: product=risk3 code=unknown");
     }
+  });
+});
+
+describe("the key on a usage row", () => {
+  test("the id of its row, with the older kind told apart", () => {
+    expect(usageKey("id-1", "ba")).toBe("id-1");
+    expect(usageKey("id-1", "legacy")).toBe("legacy:id-1");
+    expect(usageKey(undefined, undefined)).toBeNull();
   });
 });
 
