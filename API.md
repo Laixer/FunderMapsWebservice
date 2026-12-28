@@ -110,18 +110,18 @@ The complete field set of `GET /v4/product/analysis/{id}`. Nothing else is retur
 | `restorationCostsResidence` | integer | see below | Euro estimate for the one home (verblijfsobject) at the address you asked with: its share of `restorationCosts` by floor area. `null` when you asked with a pand id, when `restorationCosts` is `null`, or when the share cannot be determined. See [Repair costs for one home](#repair-costs-for-one-home) |
 | `height` | number | never | Metres |
 | `velocity` | number | 91% | Subsidence rate, mm/year; negative = sinking |
-| `groundWaterLevel` | number | 11% | |
-| `groundLevel` | number | 5% | |
+| `groundWaterLevel` | number | 11% | Metres below ground level, positive downwards: a higher value is deeper groundwater. A negative value lies above ground level |
+| `groundLevel` | number | 5% | Metres relative to NAP (Dutch ordnance datum); negative = below NAP |
 | `soil` | string | 10% | Free-text soil description, not an enum |
 | `surfaceArea` | number | never | m² |
 | `damageCause` | `damageCause` | >99% | Only set where a report recorded a cause |
 | `inquiryType` | `inquiryType` | 97% | Type of the report backing this building, where one exists |
-| `drystand` | number | 96% | |
+| `drystand` | number | 96% | Metres from the top of the wood (measured, or assumed where it was not) down to the groundwater. Positive = the groundwater is lower, so the top of the wood is dry; negative = it is under water |
 | `drystandRisk` | `foundationRisk` | 53% | |
 | `drystandReliability` | `reliability` | never | |
 | `bioInfectionRisk` | `foundationRisk` | 97% | |
 | `bioInfectionReliability` | `reliability` | never | |
-| `dewateringDepth` | number | 47% | |
+| `dewateringDepth` | number | 47% | Metres that the groundwater lies lower than 0.6 m below the foundation (below ground level where the depth of the foundation is not known). Negative = the groundwater is higher than that |
 | `dewateringDepthRisk` | `foundationRisk` | 4% | |
 | `dewateringDepthReliability` | `reliability` | never | |
 | `unclassifiedRisk` | `foundationRisk` | 99% | See §6 |
